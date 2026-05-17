@@ -32,7 +32,10 @@ public enum ErrorCode {
     NOT_CREW_MEMBER(404, "크루 멤버가 아닙니다."),
     NOT_CREW_LEADER(403, "크루장만 가능한 작업입니다."),
     CREW_LEADER_CANNOT_LEAVE(400, "크루장은 위임 후 탈퇴할 수 있습니다."),
-    CANNOT_KICK_SELF(400, "자신은 추방할 수 없습니다.");
+    CANNOT_KICK_SELF(400, "자신은 추방할 수 없습니다."),
+
+    // Shoe
+    SHOE_NOT_FOUND(404, "러닝화를 찾을 수 없습니다.");
 
     private final int status;
     private final String message;
