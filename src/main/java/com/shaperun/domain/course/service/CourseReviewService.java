@@ -1,0 +1,149 @@
+package com.shaperun.domain.course.service;
+
+import com.shaperun.domain.course.dto.request.CourseReviewRequest;
+import com.shaperun.domain.course.dto.request.CourseReviewUpdateRequest;
+import com.shaperun.domain.course.dto.response.CourseReviewResponse;
+import com.shaperun.domain.course.entity.Course;
+import com.shaperun.domain.course.entity.CourseReview;
+import com.shaperun.domain.course.repository.CourseRepository;
+import com.shaperun.domain.course.repository.CourseReviewRepository;
+import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.*;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+@RequiredArgsConstructor
+public class CourseReviewService {
+
+    private final CourseRepository courseRepository;
+    private final CourseReviewRepository courseReviewRepository;
+
+    // 리뷰 작성
+    @Transactional
+    public void createReview(CourseReviewRequest request) {
+
+        boolean alreadyReviewed =
+                courseReviewRepository.findByUserIdAndCourseId(
+                        request.userId(),
+                        request.courseId()
+                ).isPresent();
+
+        if (alreadyReviewed) {
+            throw new IllegalArgumentException(
+                    "이미 리뷰를 작성한 코스입니다."
+            );
+        }
+
+        Course course = courseRepository.findById(request.courseId())
+                .orElseThrow(() ->
+                        new IllegalArgumentException(
+                                "존재하지 않는 코스입니다."
+                        )
+                );
+
+        CourseReview review = CourseReview.builder()
+                .userId(request.userId())
+                .grade(request.grade())
+                .content(request.content())
+                .course(course)
+                .build();
+
+        courseReviewRepository.save(review);
+
+        updateCourseGrade(course);
+    }
+
+    // 리뷰 삭제
+    @Transactional
+    public void deleteReview(
+            Long reviewId,
+            String userId
+    ) {
+
+        CourseReview review =
+                courseReviewRepository.findById(reviewId)
+                        .orElseThrow(() ->
+                                new IllegalArgumentException(
+                                        "존재하지 않는 리뷰입니다."
+                                )
+                        );
+
+        if (!review.getUserId().equals(userId)) {
+            throw new IllegalArgumentException(
+                    "본인의 리뷰만 삭제할 수 있습니다."
+            );
+        }
+
+        Course course = review.getCourse();
+
+        courseReviewRepository.delete(review);
+
+        updateCourseGrade(course);
+    }
+
+    // 리뷰 조회
+    @Transactional(readOnly = true)
+    public Page<CourseReviewResponse> getReviews(
+            Long courseId,
+            int page,
+            int size
+    ) {
+
+        Pageable pageable =
+                PageRequest.of(
+                        page,
+                        size,
+                        Sort.by(Sort.Direction.DESC, "reviewedDate")
+                );
+
+        return courseReviewRepository.findByCourseId(
+                        courseId,
+                        pageable
+                )
+                .map(CourseReviewResponse::new);
+    }
+
+    // 평균 평점 재계산
+    private void updateCourseGrade(Course course) {
+
+        Double average =
+                courseReviewRepository.calculateAverageGrade(
+                        course.getId()
+                );
+
+        if (average == null) {
+            average = 0.0;
+        }
+
+        course.updateGradeByUser(average);
+    }
+
+    @Transactional
+    public void updateReview(
+            Long reviewId,
+            CourseReviewUpdateRequest request
+    ) {
+
+        CourseReview review =
+                courseReviewRepository.findById(reviewId)
+                        .orElseThrow(() ->
+                                new IllegalArgumentException(
+                                        "존재하지 않는 리뷰입니다."
+                                )
+                        );
+
+        if (!review.getUserId().equals(request.userId())) {
+            throw new IllegalArgumentException(
+                    "본인의 리뷰만 수정할 수 있습니다."
+            );
+        }
+
+        review.updateReview(
+                request.grade(),
+                request.content()
+        );
+
+        updateCourseGrade(review.getCourse());
+    }
+}

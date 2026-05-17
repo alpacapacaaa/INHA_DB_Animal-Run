@@ -1,0 +1,75 @@
+package com.shaperun.domain.course.entity;
+
+import jakarta.persistence.*;
+import lombok.*;
+import java.time.LocalDate;
+import org.locationtech.jts.geom.LineString;
+import org.locationtech.jts.geom.Point;
+
+@Builder
+@Entity
+@Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
+@AllArgsConstructor(access = AccessLevel.PRIVATE)
+@Table(name = "courses")
+public class Course {
+
+    @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
+    @Column(name = "course_id")
+    private Long id;
+
+    @Column(name = "user_id")
+    private String userId; // 코스 등록자
+
+    @Column(name = "record_id")
+    private Long recordId; // 🌟 [추가] 이 코스의 모태가 된 원본 기록 ID!
+
+    @Column(nullable = false)
+    private String name;
+
+    @Column(length = 1000)
+    private String description;
+
+    @Column(nullable = false)
+    private Double gradeByOfficial;
+
+    private Double gradeByUser;
+
+    @Column(nullable = false, length = 100)
+    private String shape;
+
+    @Column(nullable = false)
+    private String region;
+
+    @Column(nullable = false)
+    private Integer difficulty;
+
+    @Column(nullable = false)
+    private Double distance;
+
+    @Column(nullable = false, columnDefinition = "integer default 0")
+    private Integer likes = 0;
+
+    @Column(nullable = false, columnDefinition = "integer default 0")
+    private Integer runCount = 0;
+
+    @Column(nullable = false, columnDefinition = "geometry(LineString, 4326)")
+    private LineString gpsData;
+
+    @Column(columnDefinition = "geometry(Point, 4326)")
+    private Point startPoint;
+
+    public void increaseLikes() {
+        this.likes++;
+    }
+
+    public void decreaseLikes() {
+        if (this.likes > 0) {
+            this.likes--;
+        }
+    }
+
+    public void updateGradeByUser(Double gradeByUser) {
+        this.gradeByUser = gradeByUser;
+    }
+}
