@@ -37,6 +37,7 @@ dependencies {
 	testCompileOnly 'org.projectlombok:lombok'
 	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 	testAnnotationProcessor 'org.projectlombok:lombok'
+  implementation 'org.locationtech.jts:jts-core:1.19.0'
 }
 
 tasks.named('test') {
