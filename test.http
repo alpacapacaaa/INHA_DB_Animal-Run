@@ -1,0 +1,17 @@
+### 1. 러닝 기록 저장 (필수 필드 추가 완료 버전)
+POST http://127.0.0.1:8080/api/records
+Content-Type: application/json
+
+{
+  "userId": "runner123",
+  "name": "인텔리제이 테스트 러닝",
+  "startTime": "2026-05-17T21:00:00",
+  "distance": 3.5,
+  "elapsedTime": 1200,
+  "gpsData": "LINESTRING(126.9749 37.5642, 126.9821 37.5714)",
+  "calories": 280,
+  "cadence": 172
+}
+
+### 2. 이번 주 기록 목록 페이징 조회
+GET http://127.0.0.1:8080/api/records?userId=runner123&period=WEEKLY&page=0&size=10
