@@ -18,3 +18,8 @@ export const radii = {
   card: 16,
   pill: 999,
 };
+
+export const fonts = {
+  bold: 'Pretendard-Bold',
+  semiBold: 'Pretendard-SemiBold',
+};

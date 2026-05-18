@@ -1,4 +1,5 @@
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
+import type { NavigatorScreenParams } from '@react-navigation/native';
 import type { RunRecord } from '../types';
 
 export type RootStackParamList = {
@@ -8,12 +9,12 @@ export type RootStackParamList = {
 
 export type CourseStackParamList = {
   CourseHome: undefined;
-  CourseDetail: { courseId: string };
+  CourseDetail: { courseId: number };
 };
 
 export type RunStackParamList = {
-  RunTracker: { courseId?: string };
-  RunComplete: { record: RunRecord; courseId?: string };
+  RunTracker: { courseId?: number };
+  RunComplete: { record: RunRecord; courseId?: number };
   CreateCourse: { record: RunRecord };
 };
 
@@ -37,7 +38,7 @@ export type MyPageStackParamList = {
 export type MainTabParamList = {
   Course: undefined;
   History: undefined;
-  Run: { courseId?: string } | undefined;
+  Run: NavigatorScreenParams<RunStackParamList> | undefined;
   Recruit: undefined;
   MyPage: undefined;
 };
