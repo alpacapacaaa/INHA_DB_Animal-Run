@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Modal, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View, type DimensionValue } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { mockRunRecords } from '../data/mockData';
+import { formatPaceSeconds } from '../lib/format';
 import { RunRecord } from '../types';
 import type { HistoryStackScreenProps } from '../navigation/types';
 
@@ -38,18 +39,12 @@ function buildCaption(record: RunRecord): string {
   return name.length > 5 ? `${name.slice(0, 5)}...` : name;
 }
 
-function formatPace(pace: number): string {
-  const min = Math.floor(pace);
-  const sec = Math.round((pace - min) * 60);
-  return `${min}'${String(sec).padStart(2, '0')}"`;
-}
-
 function toKey(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
 function calcStreak(records: RunRecord[]): { current: number; longest: number; recentDays: boolean[] } {
-  const dateSet = new Set(records.map((r) => r.date));
+  const dateSet = new Set(records.map((r) => r.startTime.split('T')[0]));
   const now = new Date();
 
   let current = 0;
@@ -171,7 +166,7 @@ function GoalModal({
           </View>
 
           <View style={modalStyles.progressTrack}>
-            <View style={[modalStyles.progressFill, { width: `${progress * 100}%` as any }]} />
+            <View style={[modalStyles.progressFill, { width: `${progress * 100}%` as DimensionValue }]} />
           </View>
           <Text style={modalStyles.progressLabel}>
             {currentKm.toFixed(1)} / {goal} km · {Math.round(progress * 100)}%
@@ -284,7 +279,7 @@ function StatsView({
   period: StatPeriod;
   onPeriodChange: (p: StatPeriod) => void;
 }) {
-  const now = new Date();
+  const now = useMemo(() => new Date(), []);
 
   const allRecords = mockRunRecords;
 
@@ -298,16 +293,15 @@ function StatsView({
       const d = new Date(sunday);
       d.setDate(sunday.getDate() + i);
       const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-      const recs = allRecords.filter((r) => r.date === key);
+      const recs = allRecords.filter((r) => r.startTime.split('T')[0] === key);
       const dist = recs.reduce((s, r) => s + r.distance, 0);
       return { label, value: dist, isToday: i === dayOfWeek };
     });
-  }, []);
+  }, [allRecords, now]);
 
   const monthData = useMemo(() => {
     const year = now.getFullYear();
     const month = now.getMonth();
-    const firstDay = new Date(year, month, 1);
     const totalDays = getDaysInMonth(year, month);
     const weeks: { label: string; value: number }[] = [];
 
@@ -315,7 +309,7 @@ function StatsView({
     while (weekStart <= totalDays) {
       const weekEnd = Math.min(weekStart + 6, totalDays);
       const recs = allRecords.filter((r) => {
-        const [y, m, d] = r.date.split('-').map(Number);
+        const [y, m, d] = r.startTime.split('T')[0].split('-').map(Number);
         return y === year && m - 1 === month && d >= weekStart && d <= weekEnd;
       });
       const dist = recs.reduce((s, r) => s + r.distance, 0);
@@ -323,19 +317,19 @@ function StatsView({
       weekStart += 7;
     }
     return weeks;
-  }, []);
+  }, [allRecords, now]);
 
   const yearData = useMemo(() => {
     const year = now.getFullYear();
     return MONTH_LABELS.map((label, i) => {
       const recs = allRecords.filter((r) => {
-        const [y, m] = r.date.split('-').map(Number);
+        const [y, m] = r.startTime.split('T')[0].split('-').map(Number);
         return y === year && m - 1 === i;
       });
       const dist = recs.reduce((s, r) => s + r.distance, 0);
       return { label: label.replace('월', ''), value: dist };
     });
-  }, []);
+  }, [allRecords, now]);
 
   const chartData = period === 'week' ? weekData : period === 'month' ? monthData : yearData;
 
@@ -349,21 +343,21 @@ function StatsView({
       const sunday = new Date(now);
       sunday.setDate(now.getDate() - dayOfWeek);
       return allRecords.filter((r) => {
-        const d = new Date(r.date);
+        const d = new Date(r.startTime.split('T')[0]);
         return d >= sunday && d <= now;
       });
     }
     if (period === 'month') {
       return allRecords.filter((r) => {
-        const [y, m] = r.date.split('-').map(Number);
+        const [y, m] = r.startTime.split('T')[0].split('-').map(Number);
         return y === year && m - 1 === month;
       });
     }
     return allRecords.filter((r) => {
-      const [y] = r.date.split('-').map(Number);
+      const [y] = r.startTime.split('T')[0].split('-').map(Number);
       return y === year;
     });
-  }, [period]);
+  }, [allRecords, now, period]);
 
   const avgPace =
     periodRecords.length > 0
@@ -412,7 +406,7 @@ function StatsView({
       {/* 목표 진행 바 */}
       <View style={statStyles.goalBar}>
         <View style={statStyles.goalBarTrack}>
-          <View style={[statStyles.goalBarFill, { width: `${goalProgress * 100}%` as any }]} />
+          <View style={[statStyles.goalBarFill, { width: `${goalProgress * 100}%` as DimensionValue }]} />
         </View>
         <View style={statStyles.goalBarMeta}>
           <Text style={statStyles.goalBarText}>
@@ -437,7 +431,7 @@ function StatsView({
         </View>
         <View style={[statStyles.summaryCard, statStyles.summaryCardMid]}>
           <Text style={statStyles.summaryLabel}>평균 페이스</Text>
-          <Text style={statStyles.summaryVal}>{avgPace > 0 ? formatPace(avgPace) : '--'}</Text>
+          <Text style={statStyles.summaryVal}>{avgPace > 0 ? formatPaceSeconds(Math.round(avgPace)) : '--'}</Text>
           <Text style={statStyles.summaryUnit}>/km</Text>
         </View>
         <View style={statStyles.summaryCard}>
@@ -456,11 +450,11 @@ function StatsView({
               <View style={statStyles.recentDot} />
               <View style={statStyles.recentInfo}>
                 <Text style={statStyles.recentName}>{r.courseName ?? '자유 달리기'}</Text>
-                <Text style={statStyles.recentDate}>{r.date.slice(5).replace('-', '/')} · {r.startTime}</Text>
+                <Text style={statStyles.recentDate}>{r.startTime.slice(5, 10).replace('-', '/')} · {r.startTime.split('T')[1]?.slice(0, 5)}</Text>
               </View>
               <View style={statStyles.recentRight}>
                 <Text style={statStyles.recentDist}>{r.distance.toFixed(1)} km</Text>
-                <Text style={statStyles.recentPace}>{formatPace(r.averagePace)}/km</Text>
+                <Text style={statStyles.recentPace}>{formatPaceSeconds(r.averagePace)}/km</Text>
               </View>
             </TouchableOpacity>
           ))}
@@ -499,8 +493,9 @@ export default function HistoryScreen({ navigation }: Props) {
   const recordsByDate = useMemo(
     () =>
       mockRunRecords.reduce<Record<string, RunRecord[]>>((acc, record) => {
-        if (!acc[record.date]) acc[record.date] = [];
-        acc[record.date].push(record);
+        const dateKey = record.startTime.split('T')[0];
+        if (!acc[dateKey]) acc[dateKey] = [];
+        acc[dateKey].push(record);
         return acc;
       }, {}),
     [],
@@ -521,11 +516,6 @@ export default function HistoryScreen({ navigation }: Props) {
     }
     return rows;
   }, [daysInMonth, firstDay]);
-
-  const goToCurrentMonth = () => {
-    setYear(now.getFullYear());
-    setMonth(now.getMonth());
-  };
 
   const prevMonth = () => {
     if (month === 0) {
@@ -787,14 +777,9 @@ const styles = StyleSheet.create({
   statsLabel: {
     fontSize: 36,
     lineHeight: 44,
-    fontWeight: '900',
+    fontFamily: 'Pretendard-Bold',
     letterSpacing: -0.8,
     color: '#000000',
-  },
-  headerActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 15,
   },
   headerIcon: {
     width: 29,
@@ -1037,12 +1022,6 @@ const statStyles = StyleSheet.create({
   periodBtns: {
     flexDirection: 'row',
     gap: 8,
-  },
-  goalBtn: {
-    width: 36,
-    height: 36,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   periodBtn: {
     paddingHorizontal: 18,

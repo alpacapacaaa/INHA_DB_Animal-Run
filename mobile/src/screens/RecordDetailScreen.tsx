@@ -1,15 +1,37 @@
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import MapView, { Polyline } from 'react-native-maps';
 import { Ionicons } from '@expo/vector-icons';
+import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { getCourseById } from '../data/mockData';
 import { colors } from '../theme';
-import { formatDistance, formatDuration, formatPace } from '../lib/format';
-import type { HistoryStackScreenProps } from '../navigation/types';
+import { formatDistance, formatDuration, formatPaceSeconds } from '../lib/format';
+import type { HistoryStackScreenProps, MainTabParamList } from '../navigation/types';
+
+function routeRegion(coords: { latitude: number; longitude: number }[]) {
+  if (!coords.length) return undefined;
+  const lats = coords.map((c) => c.latitude);
+  const lngs = coords.map((c) => c.longitude);
+  const pad = 0.008;
+  return {
+    latitude: (Math.min(...lats) + Math.max(...lats)) / 2,
+    longitude: (Math.min(...lngs) + Math.max(...lngs)) / 2,
+    latitudeDelta: Math.max(...lats) - Math.min(...lats) + pad,
+    longitudeDelta: Math.max(...lngs) - Math.min(...lngs) + pad,
+  };
+}
 
 type Props = HistoryStackScreenProps<'RecordDetail'>;
 
 export default function RecordDetailScreen({ route, navigation }: Props) {
   const { record } = route.params;
   const insets = useSafeAreaInsets();
+  const parentNavigator = navigation.getParent<BottomTabNavigationProp<MainTabParamList>>();
+  const course = record.courseId ? getCourseById(record.courseId) : undefined;
+  const region = course?.routeCoordinates?.length ? routeRegion(course.routeCoordinates) : undefined;
+  const maxPace = record.segmentPaces?.length ? Math.max(...record.segmentPaces) : 0;
+  const minPace = record.segmentPaces?.length ? Math.min(...record.segmentPaces) : 0;
+  const paceRange = maxPace - minPace || 0.01;
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={[styles.content, { paddingTop: insets.top + 18 }]} showsVerticalScrollIndicator={false}>
@@ -25,16 +47,16 @@ export default function RecordDetailScreen({ route, navigation }: Props) {
 
       <View style={styles.heroSummary}>
         <View style={styles.heroMeta}>
-          <Text style={styles.heroDate}>{record.date}</Text>
-          <Text style={styles.heroTime}>{record.startTime} 출발</Text>
+          <Text style={styles.heroDate}>{record.startTime.split('T')[0]}</Text>
+          <Text style={styles.heroTime}>{record.startTime.split('T')[1]?.slice(0, 5)} 출발</Text>
         </View>
         <Text style={styles.heroPrimary}>{formatDistance(record.distance)}km</Text>
         <Text style={styles.heroSecondary}>
-          {formatDuration(record.duration)} · 평균 {formatPace(record.averagePace)}
+          {formatDuration(record.elapsedTime)} · 평균 {formatPaceSeconds(record.averagePace)}
         </Text>
         <View style={styles.heroStatRow}>
           <View style={styles.heroStat}>
-            <Text style={styles.heroStatValue}>{formatPace(record.fastestPace)}</Text>
+            <Text style={styles.heroStatValue}>{formatPaceSeconds(record.fastestPace ?? 0)}</Text>
             <Text style={styles.heroStatLabel}>최고 페이스</Text>
           </View>
           <View style={styles.heroStatDivider} />
@@ -50,44 +72,101 @@ export default function RecordDetailScreen({ route, navigation }: Props) {
         </View>
       </View>
 
+      {/* 경로 미리보기 */}
       <View style={styles.section}>
-        <Text style={styles.sectionTitle}>코스 정보</Text>
-        <View style={styles.infoRow}>
-          <View style={styles.infoItem}>
-            <Text style={styles.infoLabel}>코스명</Text>
-            <Text style={styles.infoValue}>{record.courseName ?? '자유 달리기'}</Text>
+        <Text style={styles.sectionTitle}>경로</Text>
+        <View style={styles.routeCard}>
+          {region ? (
+            <MapView
+              style={StyleSheet.absoluteFill}
+              initialRegion={region}
+              mapType="mutedStandard"
+              scrollEnabled={false}
+              zoomEnabled={false}
+              pitchEnabled={false}
+              rotateEnabled={false}
+              pointerEvents="none"
+            >
+              <Polyline
+                coordinates={course!.routeCoordinates}
+                strokeColor={course?.isOfficial ? '#007AFF' : colors.accent}
+                strokeWidth={5}
+                lineCap="round"
+                lineJoin="round"
+              />
+            </MapView>
+          ) : (
+            <View style={styles.freeRunMap}>
+              <Ionicons name="map-outline" size={32} color={colors.line} />
+              <Text style={styles.freeRunMapText}>자유 달리기</Text>
+            </View>
+          )}
+          <View style={styles.routeOverlay}>
+            <Text style={styles.routeOverlayName} numberOfLines={1}>
+              {record.courseName ?? '자유 달리기'}
+            </Text>
+            {record.district ? <Text style={styles.routeOverlayMeta}>{record.district}</Text> : null}
           </View>
         </View>
       </View>
 
+      {/* 구간별 페이스 */}
       <View style={styles.section}>
         <View style={styles.sectionHeader}>
           <Text style={styles.sectionTitle}>구간별 페이스</Text>
-          <Text style={styles.sectionCaption}>{record.segmentPaces.length}개 구간</Text>
+          <Text style={styles.sectionCaption}>{record.segmentPaces?.length ?? 0}개 구간</Text>
         </View>
         <View style={styles.segmentList}>
-          {record.segmentPaces.map((pace, index) => (
-            <View key={`${pace}-${index}`} style={styles.segmentItem}>
-              <View style={styles.segmentBody}>
-                <Text style={styles.segmentTitle}>{index + 1}구간</Text>
+          {(record.segmentPaces ?? []).map((pace, index) => {
+            const barWidth = 20 + (1 - (pace - minPace) / paceRange) * 80;
+            const isFastest = pace === minPace;
+            const isSlowest = pace === maxPace;
+            return (
+              <View key={`seg-${index}`} style={styles.segmentItem}>
+                <Text style={styles.segmentLabel}>{index + 1}구간</Text>
                 <View style={styles.segmentTrack}>
-                  <View style={[styles.segmentFill, { width: `${Math.max(24, 92 - index * 14)}%` }]} />
+                  <View style={[
+                    styles.segmentFill,
+                    { width: `${barWidth}%` },
+                    isFastest && styles.segmentFillFastest,
+                    isSlowest && styles.segmentFillSlowest,
+                  ]} />
                 </View>
+                <Text style={[
+                  styles.segmentPace,
+                  isFastest && styles.segmentPaceFastest,
+                  isSlowest && styles.segmentPaceSlowest,
+                ]}>{formatPaceSeconds(pace)}</Text>
               </View>
-              <Text style={styles.segmentPace}>{formatPace(pace)}</Text>
-            </View>
-          ))}
+            );
+          })}
         </View>
       </View>
 
-      {record.reviewSummary ? (
+      {record.memo ? (
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>메모</Text>
           <View style={styles.reviewCard}>
-            <Text style={styles.reviewText}>{record.reviewSummary}</Text>
+            <Text style={styles.reviewText}>{record.memo}</Text>
           </View>
         </View>
       ) : null}
+
+      {!record.courseId && (
+        <TouchableOpacity
+          style={styles.registerBtn}
+          activeOpacity={0.85}
+          onPress={() =>
+            parentNavigator?.navigate('Run', {
+              screen: 'CreateCourse',
+              params: { record },
+            })
+          }
+        >
+          <Ionicons name="add-circle-outline" size={18} color={colors.card} />
+          <Text style={styles.registerBtnText}>이 기록으로 코스 등록하기</Text>
+        </TouchableOpacity>
+      )}
     </ScrollView>
   );
 }
@@ -114,17 +193,24 @@ const styles = StyleSheet.create({
   sectionHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   sectionTitle: { fontSize: 17, fontWeight: '700', color: colors.text },
   sectionCaption: { fontSize: 12, color: colors.subtext },
-  infoRow: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line },
-  infoItem: { paddingVertical: 14, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
-  infoLabel: { fontSize: 12, color: colors.subtext, fontWeight: '500' },
-  infoValue: { marginTop: 6, fontSize: 16, fontWeight: '600', color: colors.text },
-  segmentList: { gap: 4 },
-  segmentItem: { flexDirection: 'row', alignItems: 'center', gap: 12, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line, paddingVertical: 14 },
-  segmentBody: { flex: 1 },
-  segmentTitle: { fontSize: 14, fontWeight: '600', color: colors.text },
-  segmentTrack: { marginTop: 8, height: 7, borderRadius: 999, backgroundColor: colors.mutedCard, overflow: 'hidden' },
+  routeCard: { height: 176, borderRadius: 18, overflow: 'hidden', backgroundColor: colors.mutedCard },
+  freeRunMap: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 8 },
+  freeRunMapText: { fontSize: 13, color: colors.subtext, fontWeight: '600' },
+  routeOverlay: { position: 'absolute', left: 12, right: 12, bottom: 12, backgroundColor: 'rgba(255,255,255,0.94)', borderRadius: 12, paddingHorizontal: 14, paddingVertical: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  routeOverlayName: { fontSize: 14, fontWeight: '700', color: colors.text, flex: 1 },
+  routeOverlayMeta: { fontSize: 12, color: colors.subtext, marginLeft: 8 },
+  segmentList: { gap: 0 },
+  segmentItem: { flexDirection: 'row', alignItems: 'center', gap: 12, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line, paddingVertical: 12 },
+  segmentLabel: { width: 36, fontSize: 13, fontWeight: '600', color: colors.subtext },
+  segmentTrack: { flex: 1, height: 7, borderRadius: 999, backgroundColor: colors.mutedCard, overflow: 'hidden' },
   segmentFill: { height: 7, borderRadius: 999, backgroundColor: colors.primary },
-  segmentPace: { fontSize: 15, fontWeight: '700', color: colors.text },
+  segmentFillFastest: { backgroundColor: colors.accent },
+  segmentFillSlowest: { backgroundColor: '#FF9500' },
+  segmentPace: { width: 52, fontSize: 14, fontWeight: '700', color: colors.text, textAlign: 'right' },
+  segmentPaceFastest: { color: colors.accentDeep },
+  segmentPaceSlowest: { color: '#CC7700' },
   reviewCard: { borderRadius: 16, backgroundColor: colors.card, padding: 16, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line },
   reviewText: { fontSize: 14, lineHeight: 22, color: colors.subtext },
+  registerBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: 17, backgroundColor: colors.primary, paddingVertical: 17 },
+  registerBtnText: { fontSize: 15, fontWeight: '800', color: colors.card },
 });
