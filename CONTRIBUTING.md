@@ -145,9 +145,9 @@ PR에는 아래 내용을 포함합니다.
 
 # 7. GitHub 자동화 설정
 
-프로젝트에는 GitHub 협업 자동화를 위한 `.github` 설정이 포함되어 있습니다.
+프로젝트에는 GitHub 협업 및 CI 자동화를 위한 `.github` 설정이 포함되어 있습니다.
 
-`.github` 폴더는 코드 실행용이 아니라 GitHub 협업 및 CI 자동화를 위한 설정 폴더입니다.
+`.github` 폴더는 코드 실행용이 아니라 GitHub 협업 자동화 및 검증 설정을 위한 폴더입니다.
 
 포함된 설정:
 
@@ -157,7 +157,7 @@ PR에는 아래 내용을 포함합니다.
 
 - `.github/workflows/ci.yml`
   - GitHub Actions 기반 CI 설정입니다.
-  - PR 생성 또는 `main` 브랜치 push 시 자동으로 검사 작업을 실행합니다.
+  - PR 생성 또는 `main` 브랜치 push 시 자동으로 검사를 실행합니다.
 
 자동 실행 항목:
 
@@ -168,9 +168,36 @@ Check
 - npm run test
 ```
 
-이를 통해 lint 오류, 타입 오류, 테스트 실패 등을 PR 단계에서 자동으로 검증할 수 있습니다.
+현재 `npm run lint`는 아래 검사를 함께 실행합니다.
 
-현재 `npm run lint`는 모바일 ESLint와 백엔드 Checkstyle을 함께 실행합니다.
+```text
+- Mobile ESLint
+- Backend Checkstyle
+```
+
+전체 검증:
+
+```bash
+npm run check
+```
+
+CI 설정 파일 위치:
+
+```text
+.github/workflows/ci.yml
+```
+
+현재 루트 통합 스크립트를 사용하므로 모바일과 백엔드 검증을 하나의 명령으로 실행할 수 있습니다.
+
+이를 통해:
+
+- 스타일 규칙 위반
+- 타입 오류
+- 테스트 실패
+- 플랫폼별 실행 차이
+
+등을 PR 단계에서 자동으로 검증할 수 있습니다.
+또한 PR 전에 로컬에서 npm run check를 통해 에러 확인 후 PR을 추천합니다.
 
 ---
 
@@ -251,35 +278,10 @@ VS Code 또는 IntelliJ에서 EditorConfig 지원을 활성화하는 것을 권�
 
 ---
 
-# 10. 로컬 확인 명령어
-
-프로젝트 루트에서 아래 명령어를 실행합니다.
-
-```bash
-npm run lint
-npm run typecheck
-npm run test
-```
-
-전체 검증은 아래 명령어 하나로 실행합니다.
-
-```bash
-npm run check
-```
-
-명령어 역할:
-
-- `npm run lint`: 모바일 ESLint와 백엔드 Checkstyle을 함께 실행
-- `npm run typecheck`: 모바일 TypeScript 타입 검사 실행
-- `npm run test`: 백엔드 테스트 실행
-- `npm run check`: lint, typecheck, test를 한 번에 실행
-
----
-
-# 11. DB 및 API 네이밍 규칙
+# 10. DB 및 API 네이밍 규칙
 
 - Java 및 TypeScript 변수는 `camelCase` 사용
-- API 요청/응답 JSON 필드는 `camelCase` 사용
+- API 요청/응답 JSON 필드는 `snake_case` 사용
 - DB 테이블 및 컬럼명은 `snake_case` 사용
 - 거리 값은 km 단위 사용
 - 소수점 둘째 자리까지 저장
@@ -311,7 +313,7 @@ private Double recommendedPace;
 
 ---
 
-# 12. 환경 변수 규칙
+# 11. 환경 변수 규칙
 
 공용 개발 서버 사용 시 `mobile/.env` 파일에 API 주소를 설정합니다.
 
@@ -332,7 +334,7 @@ EXPO_PUBLIC_API_BASE_URL=http://13.124.123.45:8080
 
 ---
 
-# 13. EC2 및 Docker 예정 방향
+# 12. EC2 및 Docker 예정 방향
 
 초기 개발은 각자 로컬 환경에서 진행합니다.
 
@@ -354,7 +356,7 @@ EC2
 
 ---
 
-# 14. 자주 헷갈리는 점
+# 13. 자주 헷갈리는 점
 
 - Windows에서는 `npm run ios`를 사용할 수 없습니다.
 - iPhone 실기기 + Expo Go로 iOS 테스트는 가능합니다.
