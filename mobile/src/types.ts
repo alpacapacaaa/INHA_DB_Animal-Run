@@ -20,6 +20,7 @@ export interface Course {
   minLikesForRecommend: number;
   cautions: string[];
   coverColor: string;
+  coverImageUrl?: string;
   routeCoordinates: { latitude: number; longitude: number }[];
 }
 
@@ -59,6 +60,60 @@ export interface RunningShoe {
   totalDistance: number;
   accentStart: string;
   accentEnd: string;
+}
+
+export interface RoomMember {
+  id: string;
+  name: string;
+  role: 'host' | 'member';
+}
+
+export interface ChatMessage {
+  id: string;
+  senderId: string;
+  senderName: string;
+  text: string;
+  sentAt: string;
+  isSystem?: boolean;
+}
+
+export interface VoteOption {
+  id: string;
+  label: string;
+  count: number;
+}
+
+export interface RoomVote {
+  id: string;
+  question: string;
+  options: VoteOption[];
+  myVoteId: string | null;
+  closed: boolean;
+}
+
+export interface JoinRequest {
+  id: string;
+  userId: string;
+  userName: string;
+  requestedAt: string;
+}
+
+export interface Room {
+  id: string;
+  inviteCode: string;
+  title: string;
+  courseId?: string;
+  courseName?: string;
+  pace: number;
+  scheduleDays: string;
+  maxParticipants: number;
+  members: RoomMember[];
+  notices: ChatMessage[];
+  votes: RoomVote[];
+  joinType: 'password' | 'approval';
+  password?: string;
+  pendingRequests: JoinRequest[];
+  createdAt: string;
 }
 
 export interface UserProfile {

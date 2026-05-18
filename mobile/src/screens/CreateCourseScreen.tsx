@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Alert, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors } from '../theme';
 import { formatDistance } from '../lib/format';
 import SectionCard from '../components/SectionCard';
@@ -12,6 +13,7 @@ type Props = RunStackScreenProps<'CreateCourse'>;
 export default function CreateCourseScreen({ route, navigation }: Props) {
   const { record } = route.params;
   const { showToast } = useToast();
+  const insets = useSafeAreaInsets();
 
   const [name, setName] = useState('');
   const [shapeType, setShapeType] = useState('');
@@ -32,7 +34,7 @@ export default function CreateCourseScreen({ route, navigation }: Props) {
   };
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+    <ScrollView style={styles.container} contentContainerStyle={[styles.content, { paddingTop: insets.top + 18 }]} showsVerticalScrollIndicator={false}>
       <View style={styles.topRow}>
         <TouchableOpacity style={styles.iconButton} onPress={() => navigation.goBack()}>
           <Ionicons name="close" size={22} color={colors.text} />
@@ -104,7 +106,7 @@ export default function CreateCourseScreen({ route, navigation }: Props) {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.background },
+  container: { flex: 1, backgroundColor: colors.card },
   content: { paddingHorizontal: 20, paddingTop: 18, paddingBottom: 24, gap: 18 },
   topRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 },
   titleBlock: { flex: 1, minWidth: 0 },

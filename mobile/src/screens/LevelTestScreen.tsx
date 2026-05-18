@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors } from '../theme';
 import { useToast } from '../components/Toast';
 import type { MyPageStackScreenProps } from '../navigation/types';
@@ -29,6 +30,7 @@ function calcLevel(score: number): { label: string; description: string; color: 
 
 export default function LevelTestScreen({ navigation }: Props) {
   const { showToast } = useToast();
+  const insets = useSafeAreaInsets();
   const [answers, setAnswers] = useState<Record<number, number>>({});
   const [result, setResult] = useState<ReturnType<typeof calcLevel> | null>(null);
 
@@ -73,7 +75,7 @@ export default function LevelTestScreen({ navigation }: Props) {
   }
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+    <ScrollView style={styles.container} contentContainerStyle={[styles.content, { paddingTop: insets.top + 18 }]} showsVerticalScrollIndicator={false}>
       <View style={styles.topRow}>
         <TouchableOpacity style={styles.iconButton} onPress={() => navigation.goBack()}>
           <Ionicons name="chevron-back" size={22} color={colors.text} />
@@ -120,7 +122,7 @@ export default function LevelTestScreen({ navigation }: Props) {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.background },
+  container: { flex: 1, backgroundColor: colors.card },
   content: { paddingHorizontal: 20, paddingTop: 18, paddingBottom: 32, gap: 20 },
   topRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
   iconButton: { width: 42, height: 42, borderRadius: 18, backgroundColor: colors.card, alignItems: 'center', justifyContent: 'center', borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line },

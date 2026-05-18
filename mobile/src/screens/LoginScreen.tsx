@@ -1,12 +1,13 @@
 import { useState } from 'react';
-import { KeyboardAvoidingView, Platform, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors } from '../theme';
 import type { RootStackScreenProps } from '../navigation/types';
 
 type Props = RootStackScreenProps<'Login'>;
 
 export default function LoginScreen({ navigation }: Props) {
+  const insets = useSafeAreaInsets();
   const [mode, setMode] = useState<'login' | 'signup'>('login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -17,35 +18,40 @@ export default function LoginScreen({ navigation }: Props) {
   };
 
   return (
-    <KeyboardAvoidingView style={styles.container} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <View style={styles.inner}>
-        <View style={styles.hero}>
-          <View style={styles.logoWrap}>
-            <Ionicons name="footsteps-outline" size={32} color={colors.card} />
+    <KeyboardAvoidingView style={styles.root} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <ScrollView contentContainerStyle={[styles.scroll, { paddingTop: insets.top + 40 }]} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+        {/* Brand */}
+        <View style={styles.brand}>
+          <View style={styles.logoBox}>
+            <Text style={styles.logoText}>SR</Text>
           </View>
-          <Text style={styles.appName}>Shape Run</Text>
+          <Text style={styles.appName}>
+            Shape<Text style={styles.appNameAccent}>Run</Text>
+          </Text>
           <Text style={styles.tagline}>지도를 그리듯 뛰고, 여행하듯 발견해요</Text>
         </View>
 
-        <View style={styles.card}>
-          <View style={styles.modeRow}>
-            {(['login', 'signup'] as const).map((m) => (
-              <TouchableOpacity
-                key={m}
-                style={[styles.modeBtn, mode === m && styles.modeBtnActive]}
-                onPress={() => setMode(m)}
-                activeOpacity={0.8}
-              >
-                <Text style={[styles.modeBtnText, mode === m && styles.modeBtnTextActive]}>
-                  {m === 'login' ? '로그인' : '회원가입'}
-                </Text>
-              </TouchableOpacity>
-            ))}
-          </View>
+        {/* Mode toggle */}
+        <View style={styles.modeRow}>
+          {(['login', 'signup'] as const).map((m) => (
+            <TouchableOpacity
+              key={m}
+              style={[styles.modeBtn, mode === m && styles.modeBtnActive]}
+              onPress={() => setMode(m)}
+              activeOpacity={0.8}
+            >
+              <Text style={[styles.modeBtnText, mode === m && styles.modeBtnTextActive]}>
+                {m === 'login' ? '로그인' : '회원가입'}
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </View>
 
+        {/* Form */}
+        <View style={styles.form}>
           {mode === 'signup' && (
-            <View style={styles.inputWrap}>
-              <Text style={styles.inputLabel}>이름</Text>
+            <View style={styles.field}>
+              <Text style={styles.fieldLabel}>이름</Text>
               <TextInput
                 style={styles.input}
                 value={name}
@@ -57,8 +63,8 @@ export default function LoginScreen({ navigation }: Props) {
             </View>
           )}
 
-          <View style={styles.inputWrap}>
-            <Text style={styles.inputLabel}>이메일</Text>
+          <View style={styles.field}>
+            <Text style={styles.fieldLabel}>이메일</Text>
             <TextInput
               style={styles.input}
               value={email}
@@ -70,8 +76,8 @@ export default function LoginScreen({ navigation }: Props) {
             />
           </View>
 
-          <View style={styles.inputWrap}>
-            <Text style={styles.inputLabel}>비밀번호</Text>
+          <View style={styles.field}>
+            <Text style={styles.fieldLabel}>비밀번호</Text>
             <TextInput
               style={styles.input}
               value={password}
@@ -96,40 +102,52 @@ export default function LoginScreen({ navigation }: Props) {
         <Text style={styles.terms}>
           가입하면 서비스 이용약관 및 개인정보 처리방침에 동의하게 됩니다.
         </Text>
-      </View>
+      </ScrollView>
     </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.primary },
-  inner: { flex: 1, justifyContent: 'center', paddingHorizontal: 24, gap: 28 },
-  hero: { alignItems: 'center', gap: 12 },
-  logoWrap: {
-    width: 72,
-    height: 72,
-    borderRadius: 24,
-    backgroundColor: 'rgba(255,255,255,0.12)',
+  root: { flex: 1, backgroundColor: colors.card },
+  scroll: { paddingHorizontal: 24, paddingBottom: 48, gap: 36 },
+
+  brand: { alignItems: 'center', gap: 18 },
+  logoBox: {
+    width: 80,
+    height: 80,
+    borderRadius: 26,
+    backgroundColor: colors.primary,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  appName: { fontSize: 32, fontWeight: '900', color: colors.card, letterSpacing: -0.8 },
-  tagline: { fontSize: 14, color: 'rgba(255,255,255,0.55)', textAlign: 'center' },
-  card: {
-    backgroundColor: colors.card,
-    borderRadius: 28,
-    padding: 24,
-    gap: 16,
+  logoText: { fontSize: 24, fontWeight: '900', color: colors.accent, letterSpacing: -0.5 },
+  appName: { fontSize: 36, fontWeight: '900', letterSpacing: -1.2, color: colors.text },
+  appNameAccent: { color: colors.accent },
+  tagline: { fontSize: 14, color: colors.subtext, textAlign: 'center', lineHeight: 20 },
+
+  modeRow: {
+    flexDirection: 'row',
+    backgroundColor: colors.mutedCard,
+    borderRadius: 18,
+    padding: 4,
   },
-  modeRow: { flexDirection: 'row', borderRadius: 16, backgroundColor: colors.mutedCard, padding: 4, gap: 4 },
-  modeBtn: { flex: 1, paddingVertical: 10, borderRadius: 13, alignItems: 'center' },
-  modeBtnActive: { backgroundColor: colors.card },
-  modeBtnText: { fontSize: 14, fontWeight: '600', color: colors.subtext },
-  modeBtnTextActive: { color: colors.text },
-  inputWrap: { gap: 8 },
-  inputLabel: { fontSize: 13, fontWeight: '600', color: colors.text },
+  modeBtn: { flex: 1, paddingVertical: 12, borderRadius: 14, alignItems: 'center' },
+  modeBtnActive: {
+    backgroundColor: colors.card,
+    shadowColor: colors.shadow,
+    shadowOpacity: 0.08,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 2,
+  },
+  modeBtnText: { fontSize: 15, fontWeight: '600', color: colors.subtext },
+  modeBtnTextActive: { color: colors.text, fontWeight: '700' },
+
+  form: { gap: 16 },
+  field: { gap: 8 },
+  fieldLabel: { fontSize: 13, fontWeight: '700', color: colors.text },
   input: {
-    height: 50,
+    height: 52,
     borderRadius: 16,
     backgroundColor: colors.mutedCard,
     paddingHorizontal: 16,
@@ -139,15 +157,22 @@ const styles = StyleSheet.create({
     borderColor: colors.line,
   },
   submitBtn: {
-    marginTop: 4,
-    height: 52,
+    marginTop: 6,
+    height: 54,
     borderRadius: 18,
     backgroundColor: colors.primary,
     alignItems: 'center',
     justifyContent: 'center',
   },
   submitBtnText: { fontSize: 16, fontWeight: '700', color: colors.card },
-  forgotBtn: { alignItems: 'center' },
+  forgotBtn: { alignItems: 'center', paddingVertical: 4 },
   forgotText: { fontSize: 13, color: colors.subtext, fontWeight: '500' },
-  terms: { fontSize: 11, color: 'rgba(255,255,255,0.35)', textAlign: 'center', lineHeight: 17 },
+
+  terms: {
+    fontSize: 11,
+    color: colors.subtext,
+    textAlign: 'center',
+    lineHeight: 17,
+    marginTop: 4,
+  },
 });

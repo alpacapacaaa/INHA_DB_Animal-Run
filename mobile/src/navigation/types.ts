@@ -22,6 +22,12 @@ export type HistoryStackParamList = {
   RecordDetail: { record: RunRecord };
 };
 
+export type RecruitStackParamList = {
+  RecruitHome: undefined;
+  RoomDetail: { roomId: string };
+  CreateRoom: undefined;
+};
+
 export type MyPageStackParamList = {
   MyPageHome: undefined;
   Shoes: undefined;
@@ -47,6 +53,9 @@ export type RunStackScreenProps<T extends keyof RunStackParamList> =
 
 export type HistoryStackScreenProps<T extends keyof HistoryStackParamList> =
   NativeStackScreenProps<HistoryStackParamList, T>;
+
+export type RecruitStackScreenProps<T extends keyof RecruitStackParamList> =
+  NativeStackScreenProps<RecruitStackParamList, T>;
 
 export type MyPageStackScreenProps<T extends keyof MyPageStackParamList> =
   NativeStackScreenProps<MyPageStackParamList, T>;

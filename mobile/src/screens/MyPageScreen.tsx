@@ -1,6 +1,7 @@
 import type { ComponentProps } from 'react';
 import { Alert, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
 import { mockUserProfile } from '../data/mockData';
 import { colors } from '../theme';
 import { formatDistance } from '../lib/format';
@@ -24,6 +25,7 @@ const levelLabel = (level?: string) => {
 };
 
 export default function MyPageScreen({ navigation }: Props) {
+  const insets = useSafeAreaInsets();
   const { showToast } = useToast();
 
   const menuItems: MenuItem[] = [
@@ -47,95 +49,172 @@ export default function MyPageScreen({ navigation }: Props) {
   ];
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-      <View>
-        <Text style={styles.eyebrow}>Shape Run</Text>
-        <Text style={styles.title}>내 러닝</Text>
+    <ScrollView
+      style={styles.container}
+      contentContainerStyle={[styles.content, { paddingTop: insets.top + 16 }]}
+      showsVerticalScrollIndicator={false}
+    >
+      {/* Top bar */}
+      <View style={styles.topBar}>
+        <TouchableOpacity activeOpacity={0.7} onPress={() => showToast('준비 중인 기능이에요.', 'info')}>
+          <Ionicons name="settings-outline" size={22} color={colors.text} />
+        </TouchableOpacity>
       </View>
 
-      <View style={styles.profilePanel}>
+      {/* Profile section */}
+      <View style={styles.profileSection}>
+
+        {/* Avatar + Stats */}
         <View style={styles.profileRow}>
           <View style={styles.avatar}>
             <Text style={styles.avatarText}>{mockUserProfile.name.charAt(0)}</Text>
           </View>
-          <View style={styles.profileText}>
-            <Text style={styles.profileLabel}>프로필</Text>
-            <Text numberOfLines={1} style={styles.profileName}>{mockUserProfile.name}</Text>
-            <Text numberOfLines={1} style={styles.profileMeta}>
-              누적 {formatDistance(mockUserProfile.totalDistance)}km · 평균 페이스 {mockUserProfile.averagePace.toFixed(2)}
-            </Text>
-          </View>
-          <View style={styles.levelPill}>
-            <Text style={styles.levelPillText}>{levelLabel(mockUserProfile.level)}</Text>
+          <View style={styles.statsRow}>
+            <View style={styles.statCell}>
+              <Text style={styles.statValue}>{formatDistance(mockUserProfile.totalDistance)}</Text>
+              <Text style={styles.statLabel}>km</Text>
+            </View>
+            <View style={styles.statCell}>
+              <Text style={styles.statValue}>{mockUserProfile.records.length}</Text>
+              <Text style={styles.statLabel}>기록</Text>
+            </View>
+            <View style={styles.statCell}>
+              <Text style={styles.statValue}>{mockUserProfile.shoes.length}</Text>
+              <Text style={styles.statLabel}>신발</Text>
+            </View>
           </View>
         </View>
 
-        <View style={styles.summaryRow}>
-          <View style={styles.summaryCard}>
-            <Text style={styles.summaryLabel}>누적 거리</Text>
-            <Text style={styles.summaryValue}>{formatDistance(mockUserProfile.totalDistance)}km</Text>
-          </View>
-          <View style={styles.summaryCard}>
-            <Text style={styles.summaryLabel}>러닝 횟수</Text>
-            <Text style={styles.summaryValue}>{mockUserProfile.records.length}회</Text>
-          </View>
-          <View style={styles.summaryCard}>
-            <Text style={styles.summaryLabel}>보유 신발</Text>
-            <Text style={styles.summaryValue}>{mockUserProfile.shoes.length}개</Text>
-          </View>
+        {/* Name */}
+        <Text style={styles.profileName}>{mockUserProfile.name}</Text>
+
+        {/* Sub-info */}
+        <View style={styles.metaRow}>
+          <Ionicons name="trophy-outline" size={13} color={colors.subtext} />
+          <Text style={styles.metaText}>{levelLabel(mockUserProfile.level)}</Text>
+          <Text style={styles.metaDot}>·</Text>
+          <Ionicons name="speedometer-outline" size={13} color={colors.subtext} />
+          <Text style={styles.metaText}>평균 {mockUserProfile.averagePace.toFixed(2)}/km</Text>
         </View>
+
+        {/* Profile edit button */}
+        <TouchableOpacity
+          style={styles.editBtn}
+          activeOpacity={0.8}
+          onPress={() => showToast('프로필 편집은 준비 중이에요.', 'info')}
+        >
+          <Text style={styles.editBtnText}>프로필 편집</Text>
+        </TouchableOpacity>
       </View>
 
+      {/* Divider */}
+      <View style={styles.divider} />
+
+      {/* Menu */}
       <View style={styles.menuPanel}>
-        <Text style={styles.sectionTitle}>관리 메뉴</Text>
-        <View style={styles.menuList}>
-          {menuItems.map((item) => (
-            <TouchableOpacity key={item.label} style={styles.menuItem} activeOpacity={0.75} onPress={item.onPress}>
-              <View style={styles.menuIconWrap}>
-                {item.icon === 'shoe-print' ? (
-                  <MaterialCommunityIcons name="shoe-print" size={18} color={item.danger ? colors.danger : colors.text} />
-                ) : (
-                  <Ionicons name={item.icon as IoniconName} size={18} color={item.danger ? colors.danger : colors.text} />
-                )}
-              </View>
-              <View style={styles.menuText}>
-                <Text numberOfLines={1} style={[styles.menuTitle, item.danger && { color: colors.danger }]}>{item.label}</Text>
-                <Text numberOfLines={1} style={styles.menuValue}>{item.value}</Text>
-              </View>
-              <Ionicons name="chevron-forward" size={18} color={colors.line} />
-            </TouchableOpacity>
-          ))}
-        </View>
+        {menuItems.map((item) => (
+          <TouchableOpacity
+            key={item.label}
+            style={styles.menuItem}
+            activeOpacity={0.75}
+            onPress={item.onPress}
+          >
+            <Text style={[styles.menuTitle, item.danger && styles.menuTitleDanger]}>
+              {item.label}
+            </Text>
+            <View style={styles.menuRight}>
+              <Text style={[styles.menuValue, item.danger && styles.menuTitleDanger]}>
+                {item.value}
+              </Text>
+              <Ionicons name="chevron-forward" size={16} color={colors.line} />
+            </View>
+          </TouchableOpacity>
+        ))}
       </View>
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.background },
-  content: { paddingHorizontal: 20, paddingTop: 18, paddingBottom: 24, gap: 18 },
-  eyebrow: { fontSize: 13, color: colors.subtext, fontWeight: '500' },
-  title: { marginTop: 4, fontSize: 28, fontWeight: '700', color: colors.text },
-  profilePanel: { gap: 16 },
-  profileRow: { flexDirection: 'row', alignItems: 'center', gap: 14 },
-  avatar: { width: 56, height: 56, borderRadius: 22, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' },
-  avatarText: { fontSize: 22, fontWeight: '800', color: colors.card },
-  profileText: { flex: 1, minWidth: 0 },
-  profileLabel: { fontSize: 12, color: colors.subtext, fontWeight: '500' },
-  profileName: { marginTop: 4, fontSize: 22, fontWeight: '700', color: colors.text },
-  profileMeta: { marginTop: 4, fontSize: 13, color: colors.subtext },
-  levelPill: { flexShrink: 0, borderRadius: 999, backgroundColor: colors.mutedCard, paddingHorizontal: 12, paddingVertical: 8, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line },
-  levelPillText: { fontSize: 12, fontWeight: '600', color: colors.text },
-  summaryRow: { flexDirection: 'row', gap: 10 },
-  summaryCard: { flex: 1, borderRadius: 14, backgroundColor: colors.card, padding: 12, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line },
-  summaryLabel: { fontSize: 11, color: colors.subtext, fontWeight: '500' },
-  summaryValue: { marginTop: 8, fontSize: 16, fontWeight: '600', color: colors.text },
-  sectionTitle: { fontSize: 17, fontWeight: '700', color: colors.text },
-  menuPanel: { gap: 14 },
-  menuList: { gap: 0 },
-  menuItem: { flexDirection: 'row', alignItems: 'center', gap: 12, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line, paddingVertical: 14 },
-  menuIconWrap: { width: 36, height: 36, borderRadius: 12, backgroundColor: colors.mutedCard, alignItems: 'center', justifyContent: 'center' },
-  menuText: { flex: 1, minWidth: 0 },
-  menuTitle: { fontSize: 15, fontWeight: '600', color: colors.text },
-  menuValue: { marginTop: 3, fontSize: 13, color: colors.subtext },
+  container: { flex: 1, backgroundColor: colors.card },
+  content: { paddingBottom: 48 },
+
+  topBar: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    paddingHorizontal: 20,
+    paddingBottom: 8,
+  },
+
+  /* Profile */
+  profileSection: { paddingHorizontal: 20, paddingBottom: 28 },
+
+  profileRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 20,
+    marginBottom: 16,
+  },
+  avatar: {
+    width: 76,
+    height: 76,
+    borderRadius: 38,
+    backgroundColor: colors.mutedCard,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  avatarText: { fontSize: 28, fontWeight: '700', color: colors.text },
+  statsRow: { flex: 1, flexDirection: 'row' },
+  statCell: { flex: 1, alignItems: 'center', gap: 6 },
+  statValue: { fontSize: 20, fontWeight: '700', color: colors.text },
+  statLabel: { fontSize: 12, color: colors.subtext, fontWeight: '500' },
+
+  profileName: {
+    fontSize: 20,
+    fontWeight: '700',
+    color: colors.text,
+    marginBottom: 10,
+  },
+
+  metaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    marginBottom: 24,
+  },
+  metaText: { fontSize: 13, color: colors.subtext, fontWeight: '500' },
+  metaDot: { fontSize: 13, color: colors.line, marginHorizontal: 2 },
+
+  editBtn: {
+    height: 46,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: colors.text,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.card,
+  },
+  editBtnText: { fontSize: 15, fontWeight: '600', color: colors.text },
+
+  divider: {
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: colors.line,
+    marginHorizontal: 20,
+    marginBottom: 8,
+  },
+
+  /* Menu */
+  menuPanel: { paddingHorizontal: 20 },
+  menuItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.line,
+    paddingVertical: 18,
+  },
+  menuTitle: { fontSize: 15, fontWeight: '500', color: colors.text },
+  menuTitleDanger: { color: colors.danger },
+  menuRight: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  menuValue: { fontSize: 14, color: colors.subtext, fontWeight: '500' },
 });

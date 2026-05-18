@@ -1,174 +1,1425 @@
 import { useMemo, useState } from 'react';
-import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Modal, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { mockRunRecords } from '../data/mockData';
-import { colors } from '../theme';
-import { formatDistance, formatDuration, formatPace } from '../lib/format';
-import EmptyState from '../components/EmptyState';
 import { RunRecord } from '../types';
 import type { HistoryStackScreenProps } from '../navigation/types';
 
-type Period = '일별' | '주간' | '월간' | '연간';
 type Props = HistoryStackScreenProps<'HistoryHome'>;
+type ViewMode = 'calendar' | 'stats';
+type StatPeriod = 'week' | 'month' | 'year';
 
-const PERIODS: Period[] = ['일별', '주간', '월간', '연간'];
+const DAY_LABELS = ['일', '월', '화', '수', '목', '금', '토'];
+const WEEK_SHORT = ['일', '월', '화', '수', '목', '금', '토'];
+const MONTH_LABELS = ['1월', '2월', '3월', '4월', '5월', '6월', '7월', '8월', '9월', '10월', '11월', '12월'];
+const STICKER_COLORS = ['#55B86A', '#A7E64E', '#F4775A', '#4C82B8'];
+const EMPTY_SHAPES = [
+  { width: 36, height: 28, radius: 14, rotate: '-2deg' },
+  { width: 34, height: 31, radius: 16, rotate: '-15deg' },
+  { width: 37, height: 27, radius: 18, rotate: '-11deg' },
+  { width: 35, height: 30, radius: 13, rotate: '6deg' },
+];
 
-function filterByPeriod(records: RunRecord[], period: Period): RunRecord[] {
-  const now = new Date();
-  return records.filter((r) => {
-    const d = new Date(r.date);
-    if (period === '일별') {
-      return d.toDateString() === now.toDateString();
-    }
-    if (period === '주간') {
-      const weekAgo = new Date(now);
-      weekAgo.setDate(now.getDate() - 7);
-      return d >= weekAgo;
-    }
-    if (period === '월간') {
-      return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth();
-    }
-    return d.getFullYear() === now.getFullYear();
-  });
+function getDaysInMonth(year: number, month: number): number {
+  return new Date(year, month + 1, 0).getDate();
 }
 
+function getFirstDayOfMonth(year: number, month: number): number {
+  return new Date(year, month, 1).getDay();
+}
+
+function toDateKey(year: number, month: number, day: number): string {
+  return `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+}
+
+function buildCaption(record: RunRecord): string {
+  const name = record.courseName ?? '자유 달리기';
+  return name.length > 5 ? `${name.slice(0, 5)}...` : name;
+}
+
+function formatPace(pace: number): string {
+  const min = Math.floor(pace);
+  const sec = Math.round((pace - min) * 60);
+  return `${min}'${String(sec).padStart(2, '0')}"`;
+}
+
+function toKey(d: Date): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function calcStreak(records: RunRecord[]): { current: number; longest: number; recentDays: boolean[] } {
+  const dateSet = new Set(records.map((r) => r.date));
+  const now = new Date();
+
+  let current = 0;
+  const d = new Date(now);
+  if (!dateSet.has(toKey(d))) d.setDate(d.getDate() - 1);
+  while (dateSet.has(toKey(d))) {
+    current++;
+    d.setDate(d.getDate() - 1);
+  }
+
+  const sorted = [...dateSet].sort();
+  let longest = 0, streak = 0;
+  let prev: Date | null = null;
+  for (const s of sorted) {
+    const curr = new Date(s);
+    if (prev) {
+      const diff = Math.round((curr.getTime() - prev.getTime()) / 86400000);
+      streak = diff === 1 ? streak + 1 : 1;
+    } else {
+      streak = 1;
+    }
+    longest = Math.max(longest, streak);
+    prev = curr;
+  }
+
+  const recentDays = Array.from({ length: 14 }, (_, i) => {
+    const day = new Date(now);
+    day.setDate(now.getDate() - (13 - i));
+    return dateSet.has(toKey(day));
+  });
+
+  return { current, longest, recentDays };
+}
+
+// ── 스트릭 모달 ───────────────────────────────────────────────
+function StreakModal({ visible, onClose }: { visible: boolean; onClose: () => void }) {
+  const { current, longest, recentDays } = useMemo(() => calcStreak(mockRunRecords), []);
+
+  return (
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+      <Pressable style={modalStyles.backdrop} onPress={onClose}>
+        <Pressable style={modalStyles.card} onPress={() => {}}>
+          <View style={modalStyles.flameBadge}>
+            <Ionicons name="flame" size={30} color="#FF6B35" />
+          </View>
+          <Text style={modalStyles.streakNum}>{current}</Text>
+          <Text style={modalStyles.streakLabel}>일 연속 달리기</Text>
+
+          <View style={modalStyles.dotsWrap}>
+            {recentDays.map((ran, i) => (
+              <View key={i} style={[modalStyles.dot, ran && modalStyles.dotActive]} />
+            ))}
+          </View>
+          <Text style={modalStyles.dotsCaption}>최근 14일</Text>
+
+          <View style={modalStyles.streakStatRow}>
+            <View style={modalStyles.streakStatItem}>
+              <Text style={modalStyles.streakStatVal}>{longest}</Text>
+              <Text style={modalStyles.streakStatSub}>최장 연속</Text>
+            </View>
+            <View style={modalStyles.streakStatDivider} />
+            <View style={modalStyles.streakStatItem}>
+              <Text style={modalStyles.streakStatVal}>{mockRunRecords.length}</Text>
+              <Text style={modalStyles.streakStatSub}>총 달리기</Text>
+            </View>
+          </View>
+        </Pressable>
+      </Pressable>
+    </Modal>
+  );
+}
+
+// ── 목표 모달 ─────────────────────────────────────────────────
+function GoalModal({
+  visible,
+  onClose,
+  period,
+  currentKm,
+  goal,
+  onGoalChange,
+}: {
+  visible: boolean;
+  onClose: () => void;
+  period: StatPeriod;
+  currentKm: number;
+  goal: number;
+  onGoalChange: (v: number) => void;
+}) {
+  const step = period === 'week' ? 5 : period === 'month' ? 10 : 50;
+  const min = step;
+  const progress = Math.min(currentKm / goal, 1);
+  const periodLabel = period === 'week' ? '이번 주' : period === 'month' ? '이번 달' : '올해';
+
+  return (
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+      <Pressable style={modalStyles.backdrop} onPress={onClose}>
+        <Pressable style={modalStyles.card} onPress={() => {}}>
+          <Text style={modalStyles.goalTitle}>{periodLabel} 목표 거리</Text>
+
+          <View style={modalStyles.goalAdjust}>
+            <TouchableOpacity
+              style={modalStyles.adjustBtn}
+              activeOpacity={0.7}
+              onPress={() => onGoalChange(Math.max(min, goal - step))}
+            >
+              <Ionicons name="remove" size={22} color="#000000" />
+            </TouchableOpacity>
+            <View style={modalStyles.goalValWrap}>
+              <Text style={modalStyles.goalVal}>{goal}</Text>
+              <Text style={modalStyles.goalUnit}>km</Text>
+            </View>
+            <TouchableOpacity
+              style={modalStyles.adjustBtn}
+              activeOpacity={0.7}
+              onPress={() => onGoalChange(goal + step)}
+            >
+              <Ionicons name="add" size={22} color="#000000" />
+            </TouchableOpacity>
+          </View>
+
+          <View style={modalStyles.progressTrack}>
+            <View style={[modalStyles.progressFill, { width: `${progress * 100}%` as any }]} />
+          </View>
+          <Text style={modalStyles.progressLabel}>
+            {currentKm.toFixed(1)} / {goal} km · {Math.round(progress * 100)}%
+          </Text>
+
+          <TouchableOpacity style={modalStyles.doneBtn} activeOpacity={0.8} onPress={onClose}>
+            <Text style={modalStyles.doneBtnText}>완료</Text>
+          </TouchableOpacity>
+        </Pressable>
+      </Pressable>
+    </Modal>
+  );
+}
+
+// ── 달력 스티커 ──────────────────────────────────────────────
+function ActivitySticker({
+  day,
+  record,
+  faded,
+}: {
+  day: number;
+  record?: RunRecord;
+  faded?: boolean;
+}) {
+  const shape = EMPTY_SHAPES[day % EMPTY_SHAPES.length];
+  const color = record ? STICKER_COLORS[day % STICKER_COLORS.length] : '#F2F3F5';
+
+  return (
+    <View style={calStyles.stickerWrap}>
+      <View
+        style={[
+          calStyles.sticker,
+          {
+            width: shape.width,
+            height: shape.height,
+            borderRadius: shape.radius,
+            backgroundColor: color,
+            opacity: record ? 1 : faded ? 0.42 : 0.7,
+            transform: [{ rotate: shape.rotate }],
+          },
+        ]}
+      >
+        <View style={calStyles.face}>
+          <View style={[calStyles.eye, record && calStyles.eyeActive]} />
+          <View style={[calStyles.eye, record && calStyles.eyeActive]} />
+        </View>
+        {record ? <View style={calStyles.mouth} /> : null}
+      </View>
+      {record ? <Text numberOfLines={1} style={calStyles.stickerLabel}>{buildCaption(record)}</Text> : null}
+    </View>
+  );
+}
+
+// ── 막대 그래프 ───────────────────────────────────────────────
+function BarChart({
+  data,
+  highlightIndex,
+}: {
+  data: { label: string; value: number; isHighlight?: boolean }[];
+  highlightIndex?: number;
+}) {
+  const maxVal = Math.max(...data.map((d) => d.value), 0.01);
+  const BAR_H = 110;
+
+  return (
+    <View style={statStyles.chartWrap}>
+      {data.map((item, i) => {
+        const h = Math.max(item.value === 0 ? 0 : 6, (item.value / maxVal) * BAR_H);
+        const active = highlightIndex !== undefined ? i === highlightIndex : item.value > 0;
+        return (
+          <View key={i} style={statStyles.barCol}>
+            <View style={[statStyles.barTrack, { height: BAR_H }]}>
+              <View
+                style={[
+                  statStyles.bar,
+                  {
+                    height: h,
+                    backgroundColor: active ? '#55B86A' : '#EFEFEF',
+                  },
+                ]}
+              />
+            </View>
+            <Text style={[statStyles.barLabel, active && statStyles.barLabelActive]}>
+              {item.label}
+            </Text>
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
+// ── 통계 뷰 ────────────────────────────────────────────────────
+const DEFAULT_GOALS: Record<StatPeriod, number> = { week: 30, month: 100, year: 600 };
+
+function StatsView({
+  onOpenRecord,
+  showGoal,
+  onGoalClose,
+  goals,
+  onGoalsChange,
+  period,
+  onPeriodChange,
+}: {
+  onOpenRecord: (r: RunRecord) => void;
+  showGoal: boolean;
+  onGoalClose: () => void;
+  goals: Record<StatPeriod, number>;
+  onGoalsChange: (g: Record<StatPeriod, number>) => void;
+  period: StatPeriod;
+  onPeriodChange: (p: StatPeriod) => void;
+}) {
+  const now = new Date();
+
+  const allRecords = mockRunRecords;
+
+  const weekData = useMemo(() => {
+    const today = now;
+    const dayOfWeek = today.getDay();
+    const sunday = new Date(today);
+    sunday.setDate(today.getDate() - dayOfWeek);
+
+    return WEEK_SHORT.map((label, i) => {
+      const d = new Date(sunday);
+      d.setDate(sunday.getDate() + i);
+      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      const recs = allRecords.filter((r) => r.date === key);
+      const dist = recs.reduce((s, r) => s + r.distance, 0);
+      return { label, value: dist, isToday: i === dayOfWeek };
+    });
+  }, []);
+
+  const monthData = useMemo(() => {
+    const year = now.getFullYear();
+    const month = now.getMonth();
+    const firstDay = new Date(year, month, 1);
+    const totalDays = getDaysInMonth(year, month);
+    const weeks: { label: string; value: number }[] = [];
+
+    let weekStart = 1;
+    while (weekStart <= totalDays) {
+      const weekEnd = Math.min(weekStart + 6, totalDays);
+      const recs = allRecords.filter((r) => {
+        const [y, m, d] = r.date.split('-').map(Number);
+        return y === year && m - 1 === month && d >= weekStart && d <= weekEnd;
+      });
+      const dist = recs.reduce((s, r) => s + r.distance, 0);
+      weeks.push({ label: `${weekStart}일`, value: dist });
+      weekStart += 7;
+    }
+    return weeks;
+  }, []);
+
+  const yearData = useMemo(() => {
+    const year = now.getFullYear();
+    return MONTH_LABELS.map((label, i) => {
+      const recs = allRecords.filter((r) => {
+        const [y, m] = r.date.split('-').map(Number);
+        return y === year && m - 1 === i;
+      });
+      const dist = recs.reduce((s, r) => s + r.distance, 0);
+      return { label: label.replace('월', ''), value: dist };
+    });
+  }, []);
+
+  const chartData = period === 'week' ? weekData : period === 'month' ? monthData : yearData;
+
+  const totalDist = chartData.reduce((s, d) => s + d.value, 0);
+
+  const periodRecords = useMemo(() => {
+    const year = now.getFullYear();
+    const month = now.getMonth();
+    if (period === 'week') {
+      const dayOfWeek = now.getDay();
+      const sunday = new Date(now);
+      sunday.setDate(now.getDate() - dayOfWeek);
+      return allRecords.filter((r) => {
+        const d = new Date(r.date);
+        return d >= sunday && d <= now;
+      });
+    }
+    if (period === 'month') {
+      return allRecords.filter((r) => {
+        const [y, m] = r.date.split('-').map(Number);
+        return y === year && m - 1 === month;
+      });
+    }
+    return allRecords.filter((r) => {
+      const [y] = r.date.split('-').map(Number);
+      return y === year;
+    });
+  }, [period]);
+
+  const avgPace =
+    periodRecords.length > 0
+      ? periodRecords.reduce((s, r) => s + r.averagePace, 0) / periodRecords.length
+      : 0;
+
+  const periodLabel = period === 'week' ? '이번 주' : period === 'month' ? '이번 달' : '올해';
+
+  const todayIdx = period === 'week' ? now.getDay() : undefined;
+
+  const goalProgress = Math.min(totalDist / goals[period], 1);
+
+  return (
+    <>
+    <ScrollView style={statStyles.root} showsVerticalScrollIndicator={false}>
+      {/* 기간 탭 */}
+      <View style={statStyles.periodRow}>
+        <View style={statStyles.periodBtns}>
+          {(['week', 'month', 'year'] as StatPeriod[]).map((p) => (
+            <TouchableOpacity
+              key={p}
+              style={[statStyles.periodBtn, period === p && statStyles.periodBtnActive]}
+              onPress={() => onPeriodChange(p)}
+              activeOpacity={0.7}
+            >
+              <Text style={[statStyles.periodBtnText, period === p && statStyles.periodBtnTextActive]}>
+                {p === 'week' ? '주' : p === 'month' ? '월' : '년'}
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+      </View>
+
+      {/* 메인 숫자 */}
+      <View style={statStyles.heroSection}>
+        <Text style={statStyles.heroPeriod}>{periodLabel}</Text>
+        <View style={statStyles.heroRow}>
+          <Text style={statStyles.heroNum}>{totalDist.toFixed(1)}</Text>
+          <Text style={statStyles.heroUnit}>km</Text>
+        </View>
+        <Text style={statStyles.heroSub}>
+          {periodRecords.length}회의 달리기
+        </Text>
+      </View>
+
+      {/* 목표 진행 바 */}
+      <View style={statStyles.goalBar}>
+        <View style={statStyles.goalBarTrack}>
+          <View style={[statStyles.goalBarFill, { width: `${goalProgress * 100}%` as any }]} />
+        </View>
+        <View style={statStyles.goalBarMeta}>
+          <Text style={statStyles.goalBarText}>
+            {totalDist.toFixed(1)} / {goals[period]} km
+          </Text>
+          <Text style={statStyles.goalBarPct}>{Math.round(goalProgress * 100)}%</Text>
+        </View>
+      </View>
+
+      {/* 막대 그래프 */}
+      <View style={statStyles.chartCard}>
+        <Text style={statStyles.chartTitle}>거리 (km)</Text>
+        <BarChart data={chartData} highlightIndex={todayIdx} />
+      </View>
+
+      {/* 요약 카드 */}
+      <View style={statStyles.summaryRow}>
+        <View style={statStyles.summaryCard}>
+          <Text style={statStyles.summaryLabel}>총 거리</Text>
+          <Text style={statStyles.summaryVal}>{totalDist.toFixed(1)}</Text>
+          <Text style={statStyles.summaryUnit}>km</Text>
+        </View>
+        <View style={[statStyles.summaryCard, statStyles.summaryCardMid]}>
+          <Text style={statStyles.summaryLabel}>평균 페이스</Text>
+          <Text style={statStyles.summaryVal}>{avgPace > 0 ? formatPace(avgPace) : '--'}</Text>
+          <Text style={statStyles.summaryUnit}>/km</Text>
+        </View>
+        <View style={statStyles.summaryCard}>
+          <Text style={statStyles.summaryLabel}>달리기</Text>
+          <Text style={statStyles.summaryVal}>{periodRecords.length}</Text>
+          <Text style={statStyles.summaryUnit}>회</Text>
+        </View>
+      </View>
+
+      {/* 최근 기록 리스트 */}
+      {periodRecords.length > 0 && (
+        <View style={statStyles.recentSection}>
+          <Text style={statStyles.recentTitle}>기록</Text>
+          {periodRecords.map((r) => (
+            <TouchableOpacity key={r.id} style={statStyles.recentRow} activeOpacity={0.7} onPress={() => onOpenRecord(r)}>
+              <View style={statStyles.recentDot} />
+              <View style={statStyles.recentInfo}>
+                <Text style={statStyles.recentName}>{r.courseName ?? '자유 달리기'}</Text>
+                <Text style={statStyles.recentDate}>{r.date.slice(5).replace('-', '/')} · {r.startTime}</Text>
+              </View>
+              <View style={statStyles.recentRight}>
+                <Text style={statStyles.recentDist}>{r.distance.toFixed(1)} km</Text>
+                <Text style={statStyles.recentPace}>{formatPace(r.averagePace)}/km</Text>
+              </View>
+            </TouchableOpacity>
+          ))}
+        </View>
+      )}
+
+      <View style={{ height: 48 }} />
+    </ScrollView>
+
+    <GoalModal
+      visible={showGoal}
+      onClose={onGoalClose}
+      period={period}
+      currentKm={totalDist}
+      goal={goals[period]}
+      onGoalChange={(v) => onGoalsChange({ ...goals, [period]: v })}
+    />
+    </>
+  );
+}
+
+// ── 메인 ───────────────────────────────────────────────────────
 export default function HistoryScreen({ navigation }: Props) {
-  const [period, setPeriod] = useState<Period>('일별');
+  const insets = useSafeAreaInsets();
+  const now = new Date();
+  const [viewMode, setViewMode] = useState<ViewMode>('calendar');
+  const [year, setYear] = useState(now.getFullYear());
+  const [month, setMonth] = useState(now.getMonth());
+  const [statPeriod, setStatPeriod] = useState<StatPeriod>('week');
+  const [goals, setGoals] = useState<Record<StatPeriod, number>>(DEFAULT_GOALS);
+  const [showGoal, setShowGoal] = useState(false);
+  const streakInfo = useMemo(() => calcStreak(mockRunRecords), []);
 
-  const filtered = useMemo(() => filterByPeriod(mockRunRecords, period), [period]);
+  const todayStr = toDateKey(now.getFullYear(), now.getMonth(), now.getDate());
 
-  const totalDistance = filtered.reduce((s, r) => s + r.distance, 0);
-  const avgPace = filtered.length ? filtered.reduce((s, r) => s + r.averagePace, 0) / filtered.length : 0;
-
-  const grouped = useMemo(
+  const recordsByDate = useMemo(
     () =>
-      filtered.reduce<Record<string, RunRecord[]>>((acc, record) => {
+      mockRunRecords.reduce<Record<string, RunRecord[]>>((acc, record) => {
         if (!acc[record.date]) acc[record.date] = [];
         acc[record.date].push(record);
         return acc;
       }, {}),
-    [filtered],
+    [],
   );
 
+  const daysInMonth = getDaysInMonth(year, month);
+  const firstDay = getFirstDayOfMonth(year, month);
+
+  const weeks = useMemo(() => {
+    const cells: (number | null)[] = [
+      ...Array.from({ length: firstDay }, () => null),
+      ...Array.from({ length: daysInMonth }, (_, index) => index + 1),
+    ];
+    while (cells.length < 42) cells.push(null);
+    const rows: (number | null)[][] = [];
+    for (let index = 0; index < cells.length; index += 7) {
+      rows.push(cells.slice(index, index + 7));
+    }
+    return rows;
+  }, [daysInMonth, firstDay]);
+
+  const goToCurrentMonth = () => {
+    setYear(now.getFullYear());
+    setMonth(now.getMonth());
+  };
+
+  const prevMonth = () => {
+    if (month === 0) {
+      setYear((y) => y - 1);
+      setMonth(11);
+    } else {
+      setMonth((m) => m - 1);
+    }
+  };
+
+  const nextMonth = () => {
+    const isCurrentMonth = year === now.getFullYear() && month === now.getMonth();
+    if (isCurrentMonth) return;
+    if (month === 11) {
+      setYear((y) => y + 1);
+      setMonth(0);
+    } else {
+      setMonth((m) => m + 1);
+    }
+  };
+
+  const isCurrentMonth = year === now.getFullYear() && month === now.getMonth();
+
+  const [streakVisible, setStreakVisible] = useState(false);
+  const [pickerVisible, setPickerVisible] = useState(false);
+  const [pickerYear, setPickerYear] = useState(year);
+
+  const openPicker = () => {
+    setPickerYear(year);
+    setPickerVisible(true);
+  };
+
+  const selectMonth = (m: number) => {
+    const isAfterNow = pickerYear > now.getFullYear() || (pickerYear === now.getFullYear() && m > now.getMonth());
+    if (isAfterNow) return;
+    setYear(pickerYear);
+    setMonth(m);
+    setPickerVisible(false);
+  };
+
+  const openRecord = (record?: RunRecord) => {
+    if (!record) return;
+    navigation.navigate('RecordDetail', { record });
+  };
+
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-      <View>
-        <Text style={styles.eyebrow}>Shape Run</Text>
-        <Text style={styles.title}>러닝 기록</Text>
-      </View>
-
-      <View style={styles.historyTop}>
-        <View style={styles.tabRow}>
-          {PERIODS.map((p) => (
-            <TouchableOpacity key={p} onPress={() => setPeriod(p)} activeOpacity={0.75}>
-              <Text style={[styles.tabText, period === p && styles.tabTextActive]}>{p}</Text>
+    <View style={styles.root}>
+      {/* ── 공통 헤더 ── */}
+      <View style={[styles.headerOuter, { paddingTop: insets.top + 14 }]}>
+        {viewMode === 'calendar' ? (
+          <View style={styles.header}>
+            <View style={styles.monthNav}>
+              <TouchableOpacity style={styles.navArrow} activeOpacity={0.7} onPress={prevMonth}>
+                <Ionicons name="chevron-back" size={22} color="#000000" />
+              </TouchableOpacity>
+              <TouchableOpacity activeOpacity={0.7} onPress={openPicker}>
+                <Text style={styles.monthTitle}>{year}. {month + 1}</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.navArrow}
+                activeOpacity={isCurrentMonth ? 1 : 0.7}
+                onPress={nextMonth}
+              >
+                <Ionicons name="chevron-forward" size={22} color={isCurrentMonth ? '#C4C4C6' : '#000000'} />
+              </TouchableOpacity>
+            </View>
+            <TouchableOpacity style={styles.streakPill} activeOpacity={0.8} onPress={() => setStreakVisible(true)}>
+              <Ionicons name="flame" size={14} color="#FF6B35" />
+              <Text style={styles.streakPillText}>{streakInfo.current}일</Text>
             </TouchableOpacity>
-          ))}
-        </View>
+          </View>
+        ) : (
+          <View style={styles.statsHeader}>
+            <Text style={styles.statsLabel}>기록</Text>
+            <TouchableOpacity style={styles.headerIcon} activeOpacity={0.7} onPress={() => setShowGoal(true)}>
+              <Ionicons name="flag-outline" size={23} color="#000000" />
+            </TouchableOpacity>
+          </View>
+        )}
 
-        <View style={styles.summaryBand}>
-          <View style={styles.summaryMetric}>
-            <Text style={styles.summaryLabel}>총 거리</Text>
-            <Text style={styles.summaryValue}>{formatDistance(totalDistance)}km</Text>
-          </View>
-          <View style={styles.summaryDivider} />
-          <View style={styles.summaryMetric}>
-            <Text style={styles.summaryLabel}>러닝 횟수</Text>
-            <Text style={styles.summaryValue}>{filtered.length}회</Text>
-          </View>
-          <View style={styles.summaryDivider} />
-          <View style={styles.summaryMetric}>
-            <Text style={styles.summaryLabel}>평균 페이스</Text>
-            <Text style={styles.summaryValue}>{filtered.length ? formatPace(avgPace) : '-'}</Text>
-          </View>
+        {/* ── 뷰 전환 토글 ── */}
+        <View style={styles.toggleWrap}>
+          <TouchableOpacity
+            style={[styles.toggleBtn, viewMode === 'calendar' && styles.toggleBtnActive]}
+            onPress={() => setViewMode('calendar')}
+            activeOpacity={0.75}
+          >
+            <Text style={[styles.toggleText, viewMode === 'calendar' && styles.toggleTextActive]}>달력</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.toggleBtn, viewMode === 'stats' && styles.toggleBtnActive]}
+            onPress={() => setViewMode('stats')}
+            activeOpacity={0.75}
+          >
+            <Text style={[styles.toggleText, viewMode === 'stats' && styles.toggleTextActive]}>통계</Text>
+          </TouchableOpacity>
         </View>
       </View>
 
-      {filtered.length === 0 ? (
-        <EmptyState icon="calendar-outline" title={`${period} 기록이 없어요`} description="이 기간에 달린 기록이 없어요" />
+      {/* ── 컨텐츠 ── */}
+      {viewMode === 'calendar' ? (
+        <ScrollView
+          style={styles.scroll}
+          contentContainerStyle={styles.calContent}
+          showsVerticalScrollIndicator={false}
+        >
+          <View style={styles.weekdayRow}>
+            {DAY_LABELS.map((label) => (
+              <Text key={label} style={styles.weekdayText}>{label}</Text>
+            ))}
+          </View>
+
+          <View style={styles.calendar}>
+            {weeks.map((week, weekIndex) => (
+              <View key={weekIndex} style={styles.weekRow}>
+                {week.map((day, dayIndex) => {
+                  if (!day) return <View key={dayIndex} style={styles.dayCell} />;
+                  const dateKey = toDateKey(year, month, day);
+                  const record = recordsByDate[dateKey]?.[0];
+                  const isToday = dateKey === todayStr;
+                  return (
+                    <TouchableOpacity
+                      key={dayIndex}
+                      style={styles.dayCell}
+                      activeOpacity={record ? 0.75 : 1}
+                      onPress={() => openRecord(record)}
+                    >
+                      {isToday ? (
+                        <View style={styles.todayBadge}>
+                          <Text style={styles.todayText}>오늘</Text>
+                        </View>
+                      ) : (
+                        <Text style={styles.dayNumber}>{day}</Text>
+                      )}
+                      <ActivitySticker day={day} record={record} faded={!record} />
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            ))}
+          </View>
+        </ScrollView>
       ) : (
-        Object.entries(grouped).map(([date, records]) => (
-          <View key={date} style={styles.recordGroup}>
-            <View style={styles.groupHeader}>
-              <View>
-                <Text style={styles.groupDate}>{date}</Text>
-                <Text style={styles.groupTitle}>달린 날</Text>
-              </View>
-              <View style={styles.countPill}>
-                <Text style={styles.countPillText}>{records.length}개 저장됨</Text>
-              </View>
+        <StatsView
+          onOpenRecord={openRecord}
+          showGoal={showGoal}
+          onGoalClose={() => setShowGoal(false)}
+          goals={goals}
+          onGoalsChange={setGoals}
+          period={statPeriod}
+          onPeriodChange={setStatPeriod}
+        />
+      )}
+
+      <StreakModal visible={streakVisible} onClose={() => setStreakVisible(false)} />
+
+      {/* ── 연/월 피커 모달 ── */}
+      <Modal visible={pickerVisible} transparent animationType="fade" onRequestClose={() => setPickerVisible(false)}>
+        <Pressable style={styles.pickerBackdrop} onPress={() => setPickerVisible(false)}>
+          <Pressable style={styles.pickerCard} onPress={() => {}}>
+            {/* 연도 선택 */}
+            <View style={styles.pickerYearRow}>
+              <TouchableOpacity
+                style={styles.pickerArrow}
+                activeOpacity={0.7}
+                onPress={() => setPickerYear((y) => y - 1)}
+              >
+                <Ionicons name="chevron-back" size={20} color="#000000" />
+              </TouchableOpacity>
+              <Text style={styles.pickerYearText}>{pickerYear}</Text>
+              <TouchableOpacity
+                style={styles.pickerArrow}
+                activeOpacity={pickerYear >= now.getFullYear() ? 1 : 0.7}
+                onPress={() => pickerYear < now.getFullYear() && setPickerYear((y) => y + 1)}
+              >
+                <Ionicons name="chevron-forward" size={20} color={pickerYear >= now.getFullYear() ? '#C4C4C6' : '#000000'} />
+              </TouchableOpacity>
             </View>
 
-            <View style={styles.recordList}>
-              {records.map((record) => (
-                <TouchableOpacity
-                  key={record.id}
-                  style={styles.recordCard}
-                  activeOpacity={0.88}
-                  onPress={() => navigation.navigate('RecordDetail', { record })}
-                >
-                  <View style={styles.recordTopLine}>
-                    <Text style={styles.recordTopLabel}>{record.startTime} 출발</Text>
-                    <Text style={styles.recordTopLabel}>{record.district ?? '출발지 자동 기록'}</Text>
-                  </View>
-                  <Text style={styles.recordTitle}>{record.courseName ?? '자유 달리기'}</Text>
-                  <View style={styles.metricRow}>
-                    <View style={styles.metricBox}>
-                      <Text style={styles.metricLabel}>거리</Text>
-                      <Text style={styles.metricValue}>{formatDistance(record.distance)}km</Text>
-                    </View>
-                    <View style={styles.metricBox}>
-                      <Text style={styles.metricLabel}>페이스</Text>
-                      <Text style={styles.metricValue}>{formatPace(record.averagePace)}</Text>
-                    </View>
-                    <View style={styles.metricBox}>
-                      <Text style={styles.metricLabel}>시간</Text>
-                      <Text style={styles.metricValue}>{formatDuration(record.duration)}</Text>
-                    </View>
-                  </View>
-                  {record.reviewSummary ? (
-                    <View style={styles.reviewPill}>
-                      <Text style={styles.reviewText}>{record.reviewSummary}</Text>
-                    </View>
-                  ) : null}
-                </TouchableOpacity>
-              ))}
+            {/* 월 그리드 */}
+            <View style={styles.pickerMonthGrid}>
+              {Array.from({ length: 12 }, (_, i) => {
+                const isAfter = pickerYear > now.getFullYear() || (pickerYear === now.getFullYear() && i > now.getMonth());
+                const isSelected = pickerYear === year && i === month;
+                const isToday = pickerYear === now.getFullYear() && i === now.getMonth();
+                return (
+                  <TouchableOpacity
+                    key={i}
+                    style={[
+                      styles.pickerMonthBtn,
+                      isSelected && styles.pickerMonthBtnSelected,
+                      isAfter && styles.pickerMonthBtnDisabled,
+                    ]}
+                    activeOpacity={isAfter ? 1 : 0.75}
+                    onPress={() => selectMonth(i)}
+                  >
+                    <Text
+                      style={[
+                        styles.pickerMonthText,
+                        isSelected && styles.pickerMonthTextSelected,
+                        isToday && !isSelected && styles.pickerMonthTextToday,
+                        isAfter && styles.pickerMonthTextDisabled,
+                      ]}
+                    >
+                      {i + 1}월
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
             </View>
-          </View>
-        ))
-      )}
-    </ScrollView>
+          </Pressable>
+        </Pressable>
+      </Modal>
+    </View>
   );
 }
 
+// ── 공통 스타일 ────────────────────────────────────────────────
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.background },
-  content: { paddingHorizontal: 20, paddingTop: 18, paddingBottom: 24, gap: 18 },
-  eyebrow: { fontSize: 13, color: colors.subtext, fontWeight: '500' },
-  title: { marginTop: 4, fontSize: 28, fontWeight: '700', color: colors.text },
-  historyTop: { gap: 14 },
-  tabRow: { flexDirection: 'row', gap: 22, paddingBottom: 14, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
-  tabText: { fontSize: 15, fontWeight: '600', color: colors.subtext },
-  tabTextActive: { color: colors.text },
-  summaryBand: { flexDirection: 'row', alignItems: 'center', borderRadius: 16, backgroundColor: colors.card, paddingHorizontal: 14, paddingVertical: 13, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line },
-  summaryMetric: { flex: 1 },
-  summaryLabel: { fontSize: 11, color: colors.subtext, fontWeight: '500' },
-  summaryValue: { marginTop: 6, fontSize: 17, color: colors.text, fontWeight: '600' },
-  summaryDivider: { width: StyleSheet.hairlineWidth, alignSelf: 'stretch', backgroundColor: colors.line, marginHorizontal: 10 },
-  recordGroup: { gap: 12 },
-  groupHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  groupDate: { fontSize: 13, color: colors.subtext, fontWeight: '500' },
-  groupTitle: { marginTop: 4, fontSize: 20, fontWeight: '700', color: colors.text },
-  countPill: { borderRadius: 999, backgroundColor: colors.mutedCard, paddingHorizontal: 12, paddingVertical: 8 },
-  countPillText: { fontSize: 12, fontWeight: '600', color: colors.text },
-  recordList: { gap: 4 },
-  recordCard: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line, paddingTop: 14, paddingBottom: 4 },
-  recordTopLine: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  recordTopLabel: { fontSize: 12, color: colors.subtext, fontWeight: '600' },
-  recordTitle: { marginTop: 6, fontSize: 16, fontWeight: '700', color: colors.text },
-  metricRow: { flexDirection: 'row', gap: 10, marginTop: 12 },
-  metricBox: { flex: 1 },
-  metricLabel: { fontSize: 12, color: colors.subtext, fontWeight: '500' },
-  metricValue: { marginTop: 6, fontSize: 15, fontWeight: '600', color: colors.text },
-  reviewPill: { marginTop: 12, borderRadius: 12, backgroundColor: colors.card, paddingHorizontal: 12, paddingVertical: 10, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line },
-  reviewText: { fontSize: 13, lineHeight: 20, color: colors.subtext },
+  root: {
+    flex: 1,
+    backgroundColor: '#FFFFFF',
+  },
+  headerOuter: {
+    paddingHorizontal: 24,
+    backgroundColor: '#FFFFFF',
+    paddingBottom: 0,
+  },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 14,
+  },
+  monthNav: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  navArrow: {
+    width: 32,
+    height: 32,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  monthTitle: {
+    fontSize: 36,
+    lineHeight: 44,
+    fontWeight: '900',
+    letterSpacing: -0.8,
+    color: '#000000',
+  },
+  statsHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 14,
+  },
+  statsLabel: {
+    fontSize: 36,
+    lineHeight: 44,
+    fontWeight: '900',
+    letterSpacing: -0.8,
+    color: '#000000',
+  },
+  headerActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 15,
+  },
+  headerIcon: {
+    width: 29,
+    height: 29,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  // 토글
+  toggleWrap: {
+    flexDirection: 'row',
+    backgroundColor: '#F2F3F5',
+    borderRadius: 12,
+    padding: 3,
+    marginBottom: 14,
+  },
+  toggleBtn: {
+    flex: 1,
+    paddingVertical: 8,
+    borderRadius: 10,
+    alignItems: 'center',
+  },
+  toggleBtnActive: {
+    backgroundColor: '#FFFFFF',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.08,
+    shadowRadius: 4,
+    elevation: 2,
+  },
+  toggleText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#8E8E93',
+  },
+  toggleTextActive: {
+    color: '#000000',
+  },
+  // 달력
+  scroll: {
+    flex: 1,
+  },
+  calContent: {
+    paddingHorizontal: 24,
+    paddingBottom: 56,
+    paddingTop: 4,
+  },
+  weekdayRow: {
+    flexDirection: 'row',
+    marginBottom: 12,
+  },
+  weekdayText: {
+    flex: 1,
+    textAlign: 'center',
+    fontSize: 17,
+    fontWeight: '600',
+    color: '#8E8E93',
+  },
+  calendar: {
+    gap: 20,
+  },
+  weekRow: {
+    flexDirection: 'row',
+  },
+  dayCell: {
+    flex: 1,
+    minHeight: 98,
+    alignItems: 'center',
+  },
+  dayNumber: {
+    height: 23,
+    fontSize: 16,
+    lineHeight: 22,
+    fontWeight: '500',
+    color: '#202124',
+    textAlign: 'center',
+  },
+  todayBadge: {
+    height: 23,
+    minWidth: 42,
+    borderRadius: 12,
+    backgroundColor: '#55B86A',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 9,
+  },
+  todayText: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: '#FFFFFF',
+  },
+  // 스트릭 pill
+  streakPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#FFF3ED',
+    borderRadius: 20,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
+  streakPillText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#FF6B35',
+  },
+  // 피커 모달
+  pickerBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.35)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 28,
+  },
+  pickerCard: {
+    width: '100%',
+    backgroundColor: '#FFFFFF',
+    borderRadius: 24,
+    paddingHorizontal: 20,
+    paddingTop: 24,
+    paddingBottom: 20,
+  },
+  pickerYearRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 20,
+  },
+  pickerArrow: {
+    width: 36,
+    height: 36,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pickerYearText: {
+    fontSize: 20,
+    fontWeight: '700',
+    color: '#000000',
+    letterSpacing: -0.3,
+  },
+  pickerMonthGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  pickerMonthBtn: {
+    width: '22%',
+    flexGrow: 1,
+    paddingVertical: 12,
+    borderRadius: 12,
+    backgroundColor: '#F2F3F5',
+    alignItems: 'center',
+  },
+  pickerMonthBtnSelected: {
+    backgroundColor: '#000000',
+  },
+  pickerMonthBtnDisabled: {
+    backgroundColor: '#F9F9F9',
+  },
+  pickerMonthText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#1C1C1E',
+  },
+  pickerMonthTextSelected: {
+    color: '#FFFFFF',
+  },
+  pickerMonthTextToday: {
+    color: '#55B86A',
+  },
+  pickerMonthTextDisabled: {
+    color: '#C4C4C6',
+  },
+});
+
+// ── 달력 스티커 스타일 ─────────────────────────────────────────
+const calStyles = StyleSheet.create({
+  stickerWrap: {
+    minHeight: 54,
+    alignItems: 'center',
+    justifyContent: 'flex-start',
+    marginTop: 7,
+  },
+  sticker: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  face: {
+    flexDirection: 'row',
+    gap: 7,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  eye: {
+    width: 3,
+    height: 3,
+    borderRadius: 2,
+    backgroundColor: '#D2D5DA',
+  },
+  eyeActive: {
+    width: 4,
+    height: 4,
+    backgroundColor: '#1F2429',
+  },
+  mouth: {
+    width: 8,
+    height: 3,
+    borderRadius: 4,
+    backgroundColor: '#1F2429',
+    marginTop: 5,
+  },
+  stickerLabel: {
+    maxWidth: 58,
+    marginTop: 6,
+    paddingHorizontal: 4,
+    paddingVertical: 2,
+    borderRadius: 3,
+    backgroundColor: '#F1F2F4',
+    fontSize: 10,
+    lineHeight: 13,
+    fontWeight: '700',
+    color: '#8E8E93',
+    textAlign: 'center',
+  },
+});
+
+// ── 통계 스타일 ────────────────────────────────────────────────
+const statStyles = StyleSheet.create({
+  root: {
+    flex: 1,
+    paddingHorizontal: 20,
+  },
+  // 기간 탭
+  periodRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingTop: 4,
+    marginBottom: 24,
+  },
+  periodBtns: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  goalBtn: {
+    width: 36,
+    height: 36,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  periodBtn: {
+    paddingHorizontal: 18,
+    paddingVertical: 7,
+    borderRadius: 20,
+    backgroundColor: '#F2F3F5',
+  },
+  periodBtnActive: {
+    backgroundColor: '#000000',
+  },
+  periodBtnText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#8E8E93',
+  },
+  periodBtnTextActive: {
+    color: '#FFFFFF',
+  },
+  // 메인 숫자
+  heroSection: {
+    marginBottom: 24,
+  },
+  heroPeriod: {
+    fontSize: 13,
+    fontWeight: '500',
+    color: '#8E8E93',
+    marginBottom: 4,
+  },
+  heroRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    gap: 4,
+  },
+  heroNum: {
+    fontSize: 52,
+    fontWeight: '800',
+    letterSpacing: -2,
+    color: '#000000',
+    lineHeight: 58,
+  },
+  heroUnit: {
+    fontSize: 20,
+    fontWeight: '600',
+    color: '#4A4A4A',
+    marginBottom: 8,
+  },
+  heroSub: {
+    fontSize: 14,
+    fontWeight: '400',
+    color: '#8E8E93',
+    marginTop: 2,
+  },
+  // 목표 진행 바
+  goalBar: {
+    marginBottom: 20,
+  },
+  goalBarTrack: {
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: '#EFEFEF',
+    overflow: 'hidden',
+    marginBottom: 8,
+  },
+  goalBarFill: {
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: '#55B86A',
+  },
+  goalBarMeta: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  goalBarText: {
+    fontSize: 12,
+    fontWeight: '500',
+    color: '#8E8E93',
+  },
+  goalBarPct: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#55B86A',
+  },
+  // 차트 카드
+  chartCard: {
+    backgroundColor: '#F9F9F9',
+    borderRadius: 16,
+    padding: 20,
+    marginBottom: 14,
+  },
+  chartTitle: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#8E8E93',
+    marginBottom: 16,
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+  },
+  chartWrap: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    gap: 4,
+  },
+  barCol: {
+    flex: 1,
+    alignItems: 'center',
+  },
+  barTrack: {
+    width: '100%',
+    justifyContent: 'flex-end',
+    alignItems: 'center',
+  },
+  bar: {
+    width: '72%',
+    borderRadius: 5,
+  },
+  barLabel: {
+    marginTop: 6,
+    fontSize: 10,
+    fontWeight: '500',
+    color: '#C4C4C6',
+  },
+  barLabelActive: {
+    color: '#1C1C1E',
+    fontWeight: '700',
+  },
+  // 요약 카드
+  summaryRow: {
+    flexDirection: 'row',
+    gap: 10,
+    marginBottom: 24,
+  },
+  summaryCard: {
+    flex: 1,
+    backgroundColor: '#F9F9F9',
+    borderRadius: 14,
+    padding: 14,
+  },
+  summaryCardMid: {
+    flex: 1.3,
+  },
+  summaryLabel: {
+    fontSize: 11,
+    fontWeight: '500',
+    color: '#8E8E93',
+    marginBottom: 6,
+  },
+  summaryVal: {
+    fontSize: 20,
+    fontWeight: '700',
+    color: '#000000',
+    letterSpacing: -0.3,
+  },
+  summaryUnit: {
+    fontSize: 11,
+    fontWeight: '400',
+    color: '#8E8E93',
+    marginTop: 2,
+  },
+  // 최근 기록
+  recentSection: {
+    marginBottom: 8,
+  },
+  recentTitle: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: '#8E8E93',
+    marginBottom: 4,
+    letterSpacing: 0.2,
+  },
+  recentRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 13,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: '#EBEBEB',
+    gap: 12,
+  },
+  recentDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 4,
+    backgroundColor: '#55B86A',
+    flexShrink: 0,
+  },
+  recentInfo: {
+    flex: 1,
+  },
+  recentName: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#1C1C1E',
+    marginBottom: 2,
+  },
+  recentDate: {
+    fontSize: 12,
+    fontWeight: '400',
+    color: '#8E8E93',
+  },
+  recentRight: {
+    alignItems: 'flex-end',
+  },
+  recentDist: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: '#000000',
+  },
+  recentPace: {
+    fontSize: 12,
+    fontWeight: '400',
+    color: '#8E8E93',
+    marginTop: 1,
+  },
+});
+
+// ── 모달 공통 스타일 ───────────────────────────────────────────
+const modalStyles = StyleSheet.create({
+  backdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.35)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 28,
+  },
+  card: {
+    width: '100%',
+    backgroundColor: '#FFFFFF',
+    borderRadius: 24,
+    paddingHorizontal: 24,
+    paddingTop: 28,
+    paddingBottom: 24,
+    alignItems: 'center',
+  },
+  // ── 스트릭 ──
+  flameBadge: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    backgroundColor: '#FFF3ED',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 12,
+  },
+  streakNum: {
+    fontSize: 52,
+    fontWeight: '800',
+    letterSpacing: -2,
+    color: '#000000',
+    lineHeight: 58,
+  },
+  streakLabel: {
+    fontSize: 15,
+    fontWeight: '500',
+    color: '#8E8E93',
+    marginTop: 4,
+    marginBottom: 24,
+  },
+  dotsWrap: {
+    flexDirection: 'row',
+    gap: 5,
+    marginBottom: 6,
+  },
+  dot: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    backgroundColor: '#EFEFEF',
+  },
+  dotActive: {
+    backgroundColor: '#FF6B35',
+  },
+  dotsCaption: {
+    fontSize: 11,
+    fontWeight: '500',
+    color: '#C4C4C6',
+    marginBottom: 20,
+  },
+  streakStatRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    width: '100%',
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: '#F2F3F5',
+    paddingTop: 16,
+  },
+  streakStatItem: {
+    flex: 1,
+    alignItems: 'center',
+  },
+  streakStatVal: {
+    fontSize: 22,
+    fontWeight: '700',
+    color: '#000000',
+    letterSpacing: -0.5,
+  },
+  streakStatSub: {
+    fontSize: 12,
+    fontWeight: '400',
+    color: '#8E8E93',
+    marginTop: 3,
+  },
+  streakStatDivider: {
+    width: 1,
+    height: 32,
+    backgroundColor: '#F2F3F5',
+  },
+  // ── 목표 ──
+  goalTitle: {
+    fontSize: 17,
+    fontWeight: '700',
+    color: '#000000',
+    marginBottom: 24,
+    alignSelf: 'flex-start',
+  },
+  goalAdjust: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    width: '100%',
+    marginBottom: 24,
+  },
+  adjustBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: '#F2F3F5',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  goalValWrap: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    gap: 4,
+  },
+  goalVal: {
+    fontSize: 44,
+    fontWeight: '800',
+    letterSpacing: -1.5,
+    color: '#000000',
+    lineHeight: 50,
+  },
+  goalUnit: {
+    fontSize: 18,
+    fontWeight: '600',
+    color: '#4A4A4A',
+    marginBottom: 6,
+  },
+  progressTrack: {
+    width: '100%',
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: '#F2F3F5',
+    overflow: 'hidden',
+    marginBottom: 8,
+  },
+  progressFill: {
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: '#55B86A',
+  },
+  progressLabel: {
+    fontSize: 13,
+    fontWeight: '500',
+    color: '#8E8E93',
+    marginBottom: 24,
+    alignSelf: 'flex-start',
+  },
+  doneBtn: {
+    width: '100%',
+    paddingVertical: 15,
+    borderRadius: 14,
+    backgroundColor: '#000000',
+    alignItems: 'center',
+  },
+  doneBtnText: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#FFFFFF',
+  },
 });
