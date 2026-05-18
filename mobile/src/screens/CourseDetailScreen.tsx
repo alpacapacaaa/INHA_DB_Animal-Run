@@ -1,50 +1,62 @@
 import { useState } from 'react';
-import { Image, ScrollView, Share, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
+import { Alert, Image, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import MapView, { Polyline } from 'react-native-maps';
+import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import EmptyState from '../components/EmptyState';
 import { getCourseById } from '../data/mockData';
+import { createReview, deleteReview, updateReview } from '../api/courses';
+import { formatDistance } from '../lib/format';
 import { colors } from '../theme';
-import { difficultyLabel, formatDistance } from '../lib/format';
+import type { Course } from '../types';
 import type { CourseStackScreenProps } from '../navigation/types';
+
+function routeRegion(coords: { latitude: number; longitude: number }[]) {
+  if (!coords?.length) return undefined;
+  const lats = coords.map((c) => c.latitude);
+  const lngs = coords.map((c) => c.longitude);
+  const pad = 0.006;
+  return {
+    latitude: (Math.min(...lats) + Math.max(...lats)) / 2,
+    longitude: (Math.min(...lngs) + Math.max(...lngs)) / 2,
+    latitudeDelta: Math.max(...lats) - Math.min(...lats) + pad,
+    longitudeDelta: Math.max(...lngs) - Math.min(...lngs) + pad,
+  };
+}
 
 type Props = CourseStackScreenProps<'CourseDetail'>;
 
-const LEVEL_COLORS = ['#E468C7', '#FFE071', '#4FB250', '#4879EF', '#F47B52', '#E24A45', '#9144D5', '#4A4A4A'];
+function getCourseMeta(course: Course) {
+  return `${course.region} ${course.district} · 내 위치 ${course.nearbyDistanceKm.toFixed(1)}km`;
+}
 
-function FacilityItem({
-  icon,
-  label,
-}: {
-  icon: keyof typeof MaterialCommunityIcons.glyphMap;
-  label: string;
-}) {
-  return (
-    <View style={styles.facilityItem}>
-      <MaterialCommunityIcons name={icon} size={24} color="#000000" />
-      <Text style={styles.facilityText}>{label}</Text>
-    </View>
-  );
+function compactNumber(value: number) {
+  if (value >= 1000) return `${(value / 1000).toFixed(1)}K`;
+  return value.toLocaleString();
 }
 
 export default function CourseDetailScreen({ route, navigation }: Props) {
   const { courseId } = route.params;
   const course = getCourseById(courseId);
-  const [liked, setLiked] = useState(false);
   const insets = useSafeAreaInsets();
+  const [introExpanded, setIntroExpanded] = useState(false);
+  const [routeModalVisible, setRouteModalVisible] = useState(false);
+  const [reviewModalVisible, setReviewModalVisible] = useState(false);
+  const [myGrade, setMyGrade] = useState(0);
+  const [myGradeDraft, setMyGradeDraft] = useState(0);
+  const [myContent, setMyContent] = useState('');
+  const [myContentDraft, setMyContentDraft] = useState('');
+  const region = course ? routeRegion(course.routeCoordinates) : undefined;
 
   if (!course) {
     return <EmptyState icon="map-outline" title="코스를 찾을 수 없어요" />;
   }
 
-  const handleShare = async () => {
-    try {
-      await Share.share({
-        message: `Shape Run에서 "${course.name}" 코스를 달려봐요. 거리: ${formatDistance(course.distance)}km`,
-      });
-    } catch {
-      // share cancelled
-    }
+  const handleReport = () => {
+    Alert.alert('코스 정보 신고', '이 코스의 잘못된 정보를 신고할까요?', [
+      { text: '취소', style: 'cancel' },
+      { text: '신고', style: 'destructive' },
+    ]);
   };
 
   const handleStartRun = () => {
@@ -56,226 +68,592 @@ export default function CourseDetailScreen({ route, navigation }: Props) {
 
   return (
     <View style={styles.container}>
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 112 }]}
+      >
         <View style={styles.hero}>
-          <Image source={{ uri: course.coverImageUrl }} style={styles.heroImage} resizeMode="cover" />
-          <View style={styles.heroOverlay} />
-          <TouchableOpacity style={[styles.backButton, { top: insets.top + 12 }]} onPress={() => navigation.goBack()} activeOpacity={0.75}>
-            <Ionicons name="chevron-back" size={34} color="#FFFFFF" />
+          {course.coverImageUrl ? (
+            <Image source={{ uri: course.coverImageUrl }} style={styles.heroImage} resizeMode="cover" />
+          ) : (
+            <View style={[styles.heroImage, { backgroundColor: course.coverColor }]} />
+          )}
+          <View style={styles.heroShade} />
+
+          <TouchableOpacity
+            style={[styles.backButton, { top: insets.top + 10 }]}
+            onPress={() => navigation.goBack()}
+            activeOpacity={0.75}
+          >
+            <Ionicons name="chevron-back" size={28} color="#FFFFFF" />
           </TouchableOpacity>
+
+          <TouchableOpacity
+            style={[styles.heroReportBtn, { top: insets.top + 14 }]}
+            activeOpacity={0.76}
+            onPress={handleReport}
+          >
+            <Ionicons name="flag-outline" size={14} color="#FFFFFF" />
+            <Text style={styles.heroReportBtnText}>신고</Text>
+          </TouchableOpacity>
+
+          <View style={styles.heroBottom}>
+            <View style={styles.ownerBadge}>
+              <Ionicons name={course.isOfficial ? 'shield-checkmark-outline' : 'person-outline'} size={13} color="#FFFFFF" />
+              <Text style={styles.ownerBadgeText}>{course.isOfficial ? '관리자 코스' : '유저 코스'}</Text>
+            </View>
+            <Text style={styles.heroTitle}>{course.name}</Text>
+            <Text style={styles.heroMeta}>{getCourseMeta(course)}</Text>
+          </View>
         </View>
 
         <View style={styles.sheet}>
-          <View style={styles.handle} />
-
-          <Text style={styles.title}>{course.name}</Text>
-          <Text style={styles.address}>{course.region} {course.district} · {course.shapeType} 코스</Text>
-
-          <View style={styles.actionRow}>
-            <TouchableOpacity style={styles.actionButton} activeOpacity={0.75} onPress={handleStartRun}>
-              <Ionicons name="navigate-outline" size={27} color="#000000" />
-            </TouchableOpacity>
-            <TouchableOpacity style={styles.actionButton} activeOpacity={0.75} onPress={handleShare}>
-              <Ionicons name="map-outline" size={27} color="#50B96A" />
-            </TouchableOpacity>
-            <TouchableOpacity style={styles.actionButton} activeOpacity={0.75} onPress={() => setLiked((prev) => !prev)}>
-              <Ionicons name={liked ? 'heart' : 'heart-outline'} size={28} color={liked ? colors.danger : '#D94A8C'} />
-            </TouchableOpacity>
+          <View style={styles.summaryRow}>
+            <SummaryMetric icon="walk-outline" label="거리" value={`${formatDistance(course.distance)}km`} />
+            <SummaryMetric icon="heart-outline" label="좋아요" value={course.likes.toLocaleString()} accentColor="#FF6384" />
+            <SummaryMetric icon="people-outline" label="완주" value={compactNumber(course.runCount)} accentColor="#5C76FF" />
           </View>
 
-          <View style={styles.infoSection}>
-            <Text style={styles.sectionTitle}>코스 정보</Text>
-            <Text style={styles.sectionSub}>달리기 전에 확인하세요</Text>
-
-            <View style={styles.facilityGrid}>
-              <FacilityItem icon="map-marker-distance" label={`${formatDistance(course.distance)}km`} />
-              <FacilityItem icon="terrain" label={difficultyLabel(course.difficulty)} />
-              <FacilityItem icon="shoe-print" label={`완주 ${course.completedCount.toLocaleString()}회`} />
-              <FacilityItem icon="heart-outline" label={`좋아요 ${course.likes.toLocaleString()}`} />
-              <FacilityItem icon="star-outline" label={`후기 ${course.reviewScore.toFixed(1)}`} />
+          <View style={styles.introSection}>
+            <View style={styles.sectionHeader}>
+              <Text style={styles.sectionTitle}>한줄소개</Text>
             </View>
+            <TouchableOpacity style={styles.introCard} activeOpacity={0.82} onPress={() => setIntroExpanded((value) => !value)}>
+              <View style={styles.introAccent} />
+              <Text style={styles.introKicker}>코스 소개</Text>
+              <Text style={styles.description} numberOfLines={introExpanded ? undefined : 3}>
+                {course.description}
+              </Text>
+              <View style={styles.expandRow}>
+                <Text style={styles.expandText}>{introExpanded ? '접기' : '전체보기'}</Text>
+                <Ionicons name={introExpanded ? 'chevron-up' : 'chevron-down'} size={14} color={colors.accentDeep} />
+              </View>
+            </TouchableOpacity>
           </View>
 
-          <View style={styles.infoSection}>
-            <Text style={styles.sectionTitle}>난이도</Text>
-            <Text style={styles.sectionSub}>공식 평가와 유저 후기를 함께 반영했어요.</Text>
-            <View style={styles.levelBar}>
-              {LEVEL_COLORS.map((color) => (
-                <View key={color} style={[styles.levelSegment, { backgroundColor: color }]} />
+          <View style={styles.section}>
+            <View style={styles.routeHeader}>
+              <Text style={styles.sectionTitle}>경로 미리보기</Text>
+              <TouchableOpacity style={styles.expandBtn} onPress={() => setRouteModalVisible(true)}>
+                <Ionicons name="expand-outline" size={16} color={colors.subtext} />
+                <Text style={styles.expandBtnText}>크게 보기</Text>
+              </TouchableOpacity>
+            </View>
+            <TouchableOpacity style={styles.routeMapWrap} activeOpacity={0.92} onPress={() => setRouteModalVisible(true)}>
+              {region ? (
+                <MapView
+                  style={StyleSheet.absoluteFill}
+                  initialRegion={region}
+                  mapType="mutedStandard"
+                  scrollEnabled={false}
+                  zoomEnabled={false}
+                  pitchEnabled={false}
+                  rotateEnabled={false}
+                  pointerEvents="none"
+                >
+                  <Polyline
+                    coordinates={course.routeCoordinates}
+                    strokeColor={course.isOfficial ? '#007AFF' : colors.accent}
+                    strokeWidth={5}
+                    lineCap="round"
+                    lineJoin="round"
+                  />
+                </MapView>
+              ) : (
+                <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.mutedCard, alignItems: 'center', justifyContent: 'center' }]}>
+                  <Ionicons name="map-outline" size={36} color={colors.line} />
+                </View>
+              )}
+            </TouchableOpacity>
+          </View>
+
+          <View style={styles.section}>
+            <View style={styles.sectionHeader}>
+              <Text style={styles.sectionTitle}>내 리뷰</Text>
+              <TouchableOpacity
+                style={styles.reviewBtn}
+                activeOpacity={0.78}
+                onPress={() => { setMyGradeDraft(myGrade); setMyContentDraft(myContent); setReviewModalVisible(true); }}
+              >
+                <Ionicons name={myGrade > 0 ? 'create-outline' : 'add-outline'} size={15} color={colors.accentDeep} />
+                <Text style={styles.reviewBtnText}>{myGrade > 0 ? '수정' : '작성'}</Text>
+              </TouchableOpacity>
+            </View>
+            {myGrade > 0 ? (
+              <View style={styles.myReviewCard}>
+                <View style={styles.starsRow}>
+                  {[1, 2, 3, 4, 5].map((s) => (
+                    <Ionicons key={s} name={s <= myGrade ? 'star' : 'star-outline'} size={18} color="#FF9500" />
+                  ))}
+                  <Text style={styles.gradeText}>{myGrade}.0</Text>
+                </View>
+                {myContent ? <Text style={styles.myReviewText}>{myContent}</Text> : null}
+                <TouchableOpacity
+                  style={styles.deleteReviewBtn}
+                  activeOpacity={0.75}
+                  onPress={() => Alert.alert('리뷰 삭제', '리뷰를 삭제할까요?', [
+                    { text: '취소', style: 'cancel' },
+                    { text: '삭제', style: 'destructive', onPress: async () => { await deleteReview(course.id); setMyGrade(0); setMyContent(''); } },
+                  ])}
+                >
+                  <Text style={styles.deleteReviewBtnText}>삭제</Text>
+                </TouchableOpacity>
+              </View>
+            ) : (
+              <View style={styles.noReviewCard}>
+                <Text style={styles.noReviewText}>아직 작성한 리뷰가 없어요</Text>
+              </View>
+            )}
+          </View>
+
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>코스에서 주의할 점</Text>
+            <View style={styles.cautionList}>
+              {course.cautions.map((caution) => (
+                <View key={caution} style={styles.cautionItem}>
+                  <View style={styles.cautionIcon}>
+                    <Ionicons name="alert-circle-outline" size={19} color="#FF9500" />
+                  </View>
+                  <Text style={styles.cautionText}>{caution}</Text>
+                </View>
               ))}
             </View>
           </View>
 
-          <View style={styles.reportBox}>
-            <Ionicons name="alert-circle-outline" size={24} color="#000000" />
-            <Text style={styles.reportText}>정보가 없거나 잘못된 정보가 있다면 알려주세요.</Text>
-          </View>
-
-          <TouchableOpacity style={styles.primaryButton} activeOpacity={0.85} onPress={handleStartRun}>
-            <Ionicons name="download-outline" size={23} color="#FFFFFF" />
-            <Text style={styles.primaryButtonText}>달리기 시작</Text>
-          </TouchableOpacity>
         </View>
       </ScrollView>
+
+      <Modal visible={routeModalVisible} transparent animationType="fade" presentationStyle="overFullScreen" statusBarTranslucent onRequestClose={() => setRouteModalVisible(false)}>
+        <Pressable style={styles.routeModalBackdrop} onPress={() => setRouteModalVisible(false)} />
+        <View style={[styles.routeModalSheet, { paddingBottom: insets.bottom + 18 }]}>
+          <View style={styles.routeModalHeader}>
+            <View>
+              <Text style={styles.routeModalTitle}>경로 미리보기</Text>
+              <Text style={styles.routeModalSub}>{course.name}</Text>
+            </View>
+            <TouchableOpacity style={styles.routeModalClose} activeOpacity={0.72} onPress={() => setRouteModalVisible(false)}>
+              <Ionicons name="close" size={23} color={colors.text} />
+            </TouchableOpacity>
+          </View>
+          <View style={styles.routeMapWrapLarge}>
+            {region ? (
+              <MapView
+                style={StyleSheet.absoluteFill}
+                initialRegion={region}
+                mapType="mutedStandard"
+                scrollEnabled
+                zoomEnabled
+                pitchEnabled={false}
+                rotateEnabled={false}
+              >
+                <Polyline
+                  coordinates={course.routeCoordinates}
+                  strokeColor={course.isOfficial ? '#007AFF' : colors.accent}
+                  strokeWidth={6}
+                  lineCap="round"
+                  lineJoin="round"
+                />
+              </MapView>
+            ) : null}
+          </View>
+        </View>
+      </Modal>
+
+      <Modal visible={reviewModalVisible} transparent animationType="slide" onRequestClose={() => setReviewModalVisible(false)}>
+        <Pressable style={styles.reviewModalBackdrop} onPress={() => setReviewModalVisible(false)} />
+        <View style={[styles.reviewModalSheet, { paddingBottom: insets.bottom + 18 }]}>
+          <Text style={styles.reviewModalTitle}>리뷰 {myGrade > 0 ? '수정' : '작성'}</Text>
+          <View style={styles.starsRowLarge}>
+            {[1, 2, 3, 4, 5].map((s) => (
+              <TouchableOpacity key={s} activeOpacity={0.7} onPress={() => setMyGradeDraft(s)}>
+                <Ionicons name={s <= myGradeDraft ? 'star' : 'star-outline'} size={36} color="#FF9500" />
+              </TouchableOpacity>
+            ))}
+          </View>
+          <TextInput
+            value={myContentDraft}
+            onChangeText={setMyContentDraft}
+            placeholder="코스에 대한 솔직한 의견을 남겨주세요 (선택)"
+            placeholderTextColor={colors.subtext}
+            style={styles.reviewInput}
+            multiline
+            maxLength={300}
+          />
+          <TouchableOpacity
+            style={[styles.reviewSubmitBtn, myGradeDraft === 0 && { opacity: 0.4 }]}
+            disabled={myGradeDraft === 0}
+            activeOpacity={0.85}
+            onPress={async () => {
+              if (myGrade > 0) {
+                await updateReview(course.id, { grade: myGradeDraft, content: myContentDraft });
+              } else {
+                await createReview(course.id, { grade: myGradeDraft, content: myContentDraft });
+              }
+              setMyGrade(myGradeDraft);
+              setMyContent(myContentDraft);
+              setReviewModalVisible(false);
+            }}
+          >
+            <Text style={styles.reviewSubmitBtnText}>저장</Text>
+          </TouchableOpacity>
+        </View>
+      </Modal>
+
+      <View style={[styles.footer, { paddingBottom: insets.bottom + 12 }]}>
+        <TouchableOpacity style={styles.primaryButton} activeOpacity={0.86} onPress={handleStartRun}>
+          <Ionicons name="play" size={19} color="#FFFFFF" />
+          <Text style={styles.primaryButtonText}>이 코스로 달리기</Text>
+        </TouchableOpacity>
+      </View>
     </View>
   );
 }
 
+function SummaryMetric({
+  icon,
+  label,
+  value,
+  accentColor = colors.text,
+}: {
+  icon: keyof typeof Ionicons.glyphMap;
+  label: string;
+  value: string;
+  accentColor?: string;
+}) {
+  return (
+    <View style={styles.summaryMetric}>
+      <Ionicons name={icon} size={25} color={accentColor} />
+      <Text style={styles.summaryLabel}>{label}</Text>
+      <Text style={[styles.summaryValue, { color: accentColor }]} numberOfLines={1}>{value}</Text>
+    </View>
+  );
+}
+
+
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.card,
   },
   content: {
-    paddingBottom: 26,
+    backgroundColor: colors.card,
   },
   hero: {
-    height: 318,
+    height: 360,
     backgroundColor: '#E9ECEF',
   },
   heroImage: {
     width: '100%',
     height: '100%',
   },
-  heroOverlay: {
+  heroShade: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(0,0,0,0.05)',
+    backgroundColor: 'rgba(0,0,0,0.22)',
   },
   backButton: {
     position: 'absolute',
-    left: 18,
-    top: 53,
+    left: 16,
     width: 42,
     height: 42,
+    borderRadius: 21,
+    backgroundColor: 'rgba(0,0,0,0.24)',
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  heroReportBtn: {
+    position: 'absolute',
+    right: 18,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 999,
+    backgroundColor: 'rgba(0,0,0,0.32)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.18)',
+  },
+  heroReportBtnText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#FFFFFF',
+  },
+  heroBottom: {
+    position: 'absolute',
+    left: 22,
+    right: 22,
+    bottom: 42,
+    gap: 8,
+  },
+  ownerBadge: {
+    alignSelf: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    backgroundColor: 'rgba(0,0,0,0.38)',
+  },
+  ownerBadgeText: {
+    fontSize: 12,
+    lineHeight: 16,
+    fontWeight: '700',
+    color: '#FFFFFF',
+  },
+  heroTitle: {
+    fontSize: 31,
+    lineHeight: 38,
+    fontWeight: '900',
+    color: '#FFFFFF',
+  },
+  heroMeta: {
+    fontSize: 14,
+    lineHeight: 19,
+    fontWeight: '600',
+    color: 'rgba(255,255,255,0.82)',
   },
   sheet: {
-    marginTop: -28,
-    borderTopLeftRadius: 31,
-    borderTopRightRadius: 31,
-    backgroundColor: '#FFFFFF',
-    paddingHorizontal: 22,
-    paddingTop: 11,
-    paddingBottom: 26,
+    marginTop: -24,
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    backgroundColor: colors.card,
+    paddingHorizontal: 20,
+    paddingTop: 20,
   },
-  handle: {
-    width: 64,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: '#E5E8EB',
-    alignSelf: 'center',
-    marginBottom: 29,
-  },
-  title: {
-    fontSize: 28,
-    lineHeight: 35,
-    fontWeight: '900',
-    letterSpacing: -0.6,
-    color: '#000000',
-    textAlign: 'center',
-  },
-  address: {
-    marginTop: 7,
-    fontSize: 16,
-    lineHeight: 22,
-    fontWeight: '700',
-    color: '#B4BAC3',
-    textAlign: 'center',
-  },
-  actionRow: {
+  summaryRow: {
     flexDirection: 'row',
-    gap: 11,
-    marginTop: 29,
-    marginBottom: 33,
+    gap: 8,
+    marginBottom: 24,
   },
-  actionButton: {
+  summaryMetric: {
     flex: 1,
-    height: 58,
-    borderRadius: 9,
-    borderWidth: 1.5,
-    borderColor: '#D7D7D7',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#FFFFFF',
+    height: 86,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: colors.line,
+    backgroundColor: colors.card,
+    paddingHorizontal: 12,
+    paddingVertical: 12,
+    justifyContent: 'space-between',
   },
-  infoSection: {
-    marginBottom: 30,
+  summaryLabel: {
+    fontSize: 12,
+    lineHeight: 16,
+    fontWeight: '600',
+    color: colors.subtext,
+  },
+  summaryValue: {
+    fontSize: 16,
+    lineHeight: 21,
+    fontWeight: '800',
+  },
+  introSection: {
+    marginBottom: 26,
+  },
+  section: {
+    marginBottom: 28,
+  },
+  sectionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+    marginBottom: 12,
   },
   sectionTitle: {
-    fontSize: 22,
-    lineHeight: 29,
-    fontWeight: '900',
-    letterSpacing: -0.3,
-    color: '#000000',
+    fontSize: 21,
+    lineHeight: 28,
+    fontWeight: '800',
+    color: colors.text,
   },
-  sectionSub: {
-    marginTop: 4,
-    fontSize: 14,
-    lineHeight: 20,
+  introCard: {
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: colors.line,
+    backgroundColor: colors.card,
+    paddingHorizontal: 17,
+    paddingVertical: 16,
+    overflow: 'hidden',
+  },
+  introAccent: {
+    position: 'absolute',
+    left: 0,
+    top: 0,
+    bottom: 0,
+    width: 4,
+    backgroundColor: colors.accent,
+  },
+  introKicker: {
+    marginBottom: 7,
+    fontSize: 12,
+    lineHeight: 16,
     fontWeight: '700',
-    color: '#C1C6CE',
+    color: colors.accentDeep,
   },
-  facilityGrid: {
-    marginTop: 25,
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    rowGap: 22,
+  description: {
+    fontSize: 15,
+    lineHeight: 23,
+    fontWeight: '500',
+    color: colors.text,
   },
-  facilityItem: {
-    width: '50%',
+  expandRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 14,
+    alignSelf: 'flex-start',
+    gap: 3,
+    marginTop: 10,
   },
-  facilityText: {
-    flex: 1,
-    fontSize: 16,
-    lineHeight: 23,
+  expandText: {
+    fontSize: 13,
+    lineHeight: 18,
     fontWeight: '700',
-    color: '#222222',
+    color: colors.accentDeep,
   },
-  levelBar: {
-    marginTop: 24,
-    height: 52,
-    borderRadius: 8,
+  routeHeader: {
     flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+    marginBottom: 12,
+  },
+  expandBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 999,
+    backgroundColor: colors.mutedCard,
+  },
+  expandBtnText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: colors.subtext,
+  },
+  routeMapWrap: {
+    height: 200,
+    borderRadius: 18,
     overflow: 'hidden',
-    borderWidth: 1,
-    borderColor: '#D9D9D9',
+    backgroundColor: colors.mutedCard,
   },
-  levelSegment: {
-    flex: 1,
+  routeMapWrapLarge: {
+    height: 320,
+    borderRadius: 16,
+    overflow: 'hidden',
+    backgroundColor: colors.mutedCard,
   },
-  reportBox: {
-    height: 57,
-    borderRadius: 8,
-    borderWidth: 1.5,
-    borderColor: '#D4D4D4',
+  cautionList: {
+    gap: 10,
+    marginTop: 13,
+  },
+  cautionItem: {
     flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: colors.line,
+    backgroundColor: colors.card,
+    padding: 14,
+  },
+  cautionIcon: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: colors.softWarn,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 10,
-    marginBottom: 17,
   },
-  reportText: {
-    fontSize: 14,
+  cautionText: {
+    flex: 1,
+    fontSize: 13,
     lineHeight: 20,
-    fontWeight: '700',
-    color: '#7F858C',
+    fontWeight: '600',
+    color: colors.text,
+  },
+  routeModalBackdrop: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'rgba(0,0,0,0.42)',
+  },
+  routeModalSheet: {
+    position: 'absolute',
+    left: 18,
+    right: 18,
+    top: '22%',
+    borderRadius: 24,
+    backgroundColor: colors.card,
+    padding: 18,
+    gap: 15,
+  },
+  routeModalHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  routeModalTitle: {
+    fontSize: 19,
+    lineHeight: 25,
+    fontWeight: '800',
+    color: colors.text,
+  },
+  routeModalSub: {
+    marginTop: 2,
+    fontSize: 12,
+    lineHeight: 17,
+    fontWeight: '600',
+    color: colors.subtext,
+  },
+  routeModalClose: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: colors.mutedCard,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  reviewBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 999, backgroundColor: '#F1FCF5' },
+  reviewBtnText: { fontSize: 13, fontWeight: '700', color: colors.accentDeep },
+  myReviewCard: { borderRadius: 16, borderWidth: 1, borderColor: colors.line, padding: 14, gap: 8 },
+  starsRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  gradeText: { marginLeft: 4, fontSize: 14, fontWeight: '700', color: colors.text },
+  myReviewText: { fontSize: 14, lineHeight: 22, color: colors.text },
+  deleteReviewBtn: { alignSelf: 'flex-start', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8, backgroundColor: '#FFF0F0' },
+  deleteReviewBtnText: { fontSize: 12, fontWeight: '700', color: colors.danger },
+  noReviewCard: { borderRadius: 16, borderWidth: 1, borderColor: colors.line, padding: 16, alignItems: 'center' },
+  noReviewText: { fontSize: 13, color: colors.subtext },
+  reviewModalBackdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.42)' },
+  reviewModalSheet: { position: 'absolute', left: 18, right: 18, bottom: 0, borderRadius: 24, backgroundColor: colors.card, padding: 22, gap: 16 },
+  reviewModalTitle: { fontSize: 18, fontWeight: '800', color: colors.text },
+  starsRowLarge: { flexDirection: 'row', justifyContent: 'center', gap: 10 },
+  reviewInput: { backgroundColor: colors.mutedCard, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 12, fontSize: 14, color: colors.text, minHeight: 80, textAlignVertical: 'top', borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line },
+  reviewSubmitBtn: { borderRadius: 16, backgroundColor: colors.primary, paddingVertical: 15, alignItems: 'center' },
+  reviewSubmitBtnText: { fontSize: 16, fontWeight: '800', color: colors.card },
+  footer: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    paddingHorizontal: 20,
+    paddingTop: 12,
+    backgroundColor: 'rgba(255,255,255,0.96)',
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.line,
   },
   primaryButton: {
-    height: 61,
+    height: 56,
     borderRadius: 16,
-    backgroundColor: '#50B96A',
+    backgroundColor: colors.text,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 10,
+    gap: 9,
   },
   primaryButtonText: {
-    fontSize: 18,
-    fontWeight: '900',
+    fontSize: 17,
+    lineHeight: 22,
+    fontWeight: '800',
     color: '#FFFFFF',
   },
 });
