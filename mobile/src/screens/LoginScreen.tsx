@@ -11,7 +11,7 @@ export default function LoginScreen({ navigation }: Props) {
   const [mode, setMode] = useState<'login' | 'signup'>('login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [name, setName] = useState('');
+  const [userName, setUserName] = useState('');
 
   const handleSubmit = () => {
     navigation.replace('Main');
@@ -51,12 +51,12 @@ export default function LoginScreen({ navigation }: Props) {
         <View style={styles.form}>
           {mode === 'signup' && (
             <View style={styles.field}>
-              <Text style={styles.fieldLabel}>이름</Text>
+              <Text style={styles.fieldLabel}>닉네임</Text>
               <TextInput
                 style={styles.input}
-                value={name}
-                onChangeText={setName}
-                placeholder="이름을 입력하세요"
+                value={userName}
+                onChangeText={setUserName}
+                placeholder="닉네임을 입력하세요"
                 placeholderTextColor={colors.subtext}
                 autoCapitalize="none"
               />

@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import {
   KeyboardAvoidingView,
+  Modal,
   Platform,
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -30,7 +32,7 @@ export default function CreateRoomScreen({ navigation }: Props) {
   const { showToast } = useToast();
 
   const [title, setTitle] = useState('');
-  const [selectedCourseId, setSelectedCourseId] = useState<string | null>(null);
+  const [selectedCourseId, setSelectedCourseId] = useState<number | null>(null);
   const [paceMin, setPaceMin] = useState('5');
   const [paceSec, setPaceSec] = useState('30');
   const [selectedDays, setSelectedDays] = useState<string[]>([]);
@@ -39,6 +41,9 @@ export default function CreateRoomScreen({ navigation }: Props) {
   const [joinType, setJoinType] = useState<JoinType>('password');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+
+  const [courseModal, setCourseModal] = useState(false);
+  const [courseSearch, setCourseSearch] = useState('');
 
   const selectedCourse = mockCourses.find((c) => c.id === selectedCourseId);
 
@@ -103,6 +108,7 @@ export default function CreateRoomScreen({ navigation }: Props) {
     };
 
     // In a real app, push to server. Here just go back with the new room passed via navigation or global state.
+    void newRoom;
     showToast('방이 생성됐어요!');
     navigation.goBack();
   }
@@ -136,30 +142,26 @@ export default function CreateRoomScreen({ navigation }: Props) {
 
         {/* 코스 선택 */}
         <Section label="코스 선택 (선택)">
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.courseRow}>
-            <TouchableOpacity
-              style={[styles.courseChip, !selectedCourseId && styles.courseChipSelected]}
-              onPress={() => setSelectedCourseId(null)}
-            >
-              <Text style={[styles.courseChipText, !selectedCourseId && styles.courseChipTextSelected]}>없음</Text>
-            </TouchableOpacity>
-            {mockCourses.map((c) => (
-              <TouchableOpacity
-                key={c.id}
-                style={[styles.courseChip, selectedCourseId === c.id && styles.courseChipSelected]}
-                onPress={() => setSelectedCourseId(c.id)}
-              >
-                <Text style={[styles.courseChipText, selectedCourseId === c.id && styles.courseChipTextSelected]}>
-                  {c.name}
+          <TouchableOpacity style={styles.coursePickerBtn} onPress={() => setCourseModal(true)} activeOpacity={0.75}>
+            <Ionicons name="map-outline" size={18} color={selectedCourse ? colors.primary : '#8E8E93'} />
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.coursePickerText, selectedCourse && styles.coursePickerTextSelected]}>
+                {selectedCourse ? selectedCourse.name : '코스를 검색해서 선택하세요'}
+              </Text>
+              {selectedCourse && (
+                <Text style={styles.coursePickerSub}>
+                  {selectedCourse.district} · {selectedCourse.distance}km
                 </Text>
+              )}
+            </View>
+            {selectedCourse ? (
+              <TouchableOpacity onPress={() => setSelectedCourseId(null)} hitSlop={8}>
+                <Ionicons name="close-circle" size={18} color="#C7C7CC" />
               </TouchableOpacity>
-            ))}
-          </ScrollView>
-          {selectedCourse && (
-            <Text style={styles.courseDetail}>
-              {selectedCourse.district} · {selectedCourse.distance}km · {selectedCourse.difficulty}
-            </Text>
-          )}
+            ) : (
+              <Ionicons name="chevron-forward" size={16} color="#C7C7CC" />
+            )}
+          </TouchableOpacity>
         </Section>
 
         {/* 목표 페이스 */}
@@ -294,6 +296,77 @@ export default function CreateRoomScreen({ navigation }: Props) {
           <Text style={styles.createBtnText}>방 만들기</Text>
         </TouchableOpacity>
       </ScrollView>
+
+      {/* 코스 검색 모달 */}
+      <Modal
+        visible={courseModal}
+        transparent
+        animationType="slide"
+        presentationStyle="overFullScreen"
+        statusBarTranslucent
+        onRequestClose={() => setCourseModal(false)}
+      >
+        <View style={styles.modalContainer}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={() => setCourseModal(false)} />
+          <View style={[styles.courseSheetInner, { paddingBottom: insets.bottom + 8 }]}>
+            <View style={styles.sheetHandle} />
+            <Text style={styles.sheetTitle}>코스 선택</Text>
+
+            {/* 검색창 */}
+            <View style={styles.searchBar}>
+              <Ionicons name="search" size={16} color="#8E8E93" />
+              <TextInput
+                style={styles.searchInput}
+                placeholder="코스 이름 또는 지역 검색"
+                placeholderTextColor="#C7C7CC"
+                value={courseSearch}
+                onChangeText={setCourseSearch}
+                autoFocus
+                returnKeyType="search"
+              />
+              {courseSearch.length > 0 && (
+                <TouchableOpacity onPress={() => setCourseSearch('')}>
+                  <Ionicons name="close-circle" size={16} color="#C7C7CC" />
+                </TouchableOpacity>
+              )}
+            </View>
+
+            {/* 없음 옵션 */}
+            <TouchableOpacity
+              style={[styles.courseRow, !selectedCourseId && styles.courseRowSelected]}
+              onPress={() => { setSelectedCourseId(null); setCourseSearch(''); setCourseModal(false); }}
+            >
+              <View style={styles.courseRowInfo}>
+                <Text style={styles.courseRowName}>선택 안 함</Text>
+                <Text style={styles.courseRowMeta}>코스 없이 자유롭게 달려요</Text>
+              </View>
+              {!selectedCourseId && <Ionicons name="checkmark" size={18} color={colors.primary} />}
+            </TouchableOpacity>
+
+            {/* 코스 목록 */}
+            <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+              {mockCourses
+                .filter((c) => {
+                  const q = courseSearch.toLowerCase();
+                  return q === '' || c.name.toLowerCase().includes(q) || c.district.toLowerCase().includes(q) || c.region.toLowerCase().includes(q);
+                })
+                .map((c) => (
+                  <TouchableOpacity
+                    key={c.id}
+                    style={[styles.courseRow, selectedCourseId === c.id && styles.courseRowSelected]}
+                    onPress={() => { setSelectedCourseId(c.id); setCourseSearch(''); setCourseModal(false); }}
+                  >
+                    <View style={styles.courseRowInfo}>
+                      <Text style={styles.courseRowName}>{c.name}</Text>
+                      <Text style={styles.courseRowMeta}>{c.district} · {c.distance}km · {c.difficulty}</Text>
+                    </View>
+                    {selectedCourseId === c.id && <Ionicons name="checkmark" size={18} color={colors.primary} />}
+                  </TouchableOpacity>
+                ))}
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
     </KeyboardAvoidingView>
   );
 }
@@ -335,19 +408,44 @@ const styles = StyleSheet.create({
     color: '#1A1A1A',
   },
 
-  courseRow: { gap: 8, paddingBottom: 2 },
-  courseChip: {
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 20,
-    backgroundColor: '#F2F2F7',
-    borderWidth: 1.5,
-    borderColor: 'transparent',
+  coursePickerBtn: {
+    flexDirection: 'row', alignItems: 'center', gap: 10,
+    backgroundColor: '#F2F2F7', borderRadius: 12,
+    paddingHorizontal: 14, paddingVertical: 13,
   },
-  courseChipSelected: { borderColor: colors.primary, backgroundColor: '#E8F5EC' },
-  courseChipText: { fontSize: 13, fontWeight: '600', color: '#8E8E93' },
-  courseChipTextSelected: { color: colors.primary },
-  courseDetail: { fontSize: 12, color: '#AEAEB2', marginTop: 2 },
+  coursePickerText: { fontSize: 15, color: '#8E8E93' },
+  coursePickerTextSelected: { color: '#1A1A1A', fontWeight: '600' },
+  coursePickerSub: { fontSize: 12, color: '#AEAEB2', marginTop: 2 },
+
+  modalContainer: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.6)',
+    justifyContent: 'flex-end',
+  },
+  courseSheetInner: {
+    backgroundColor: '#fff',
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    paddingHorizontal: 20,
+    paddingTop: 14,
+    maxHeight: '90%',
+  },
+  sheetHandle: { width: 36, height: 4, borderRadius: 2, backgroundColor: '#E5E5EA', alignSelf: 'center', marginBottom: 16 },
+  sheetTitle: { fontSize: 20, fontWeight: '800', color: '#1A1A1A', marginBottom: 14 },
+  searchBar: {
+    flexDirection: 'row', alignItems: 'center', gap: 8,
+    backgroundColor: '#F2F2F7', borderRadius: 12,
+    paddingHorizontal: 12, paddingVertical: 11, marginBottom: 8,
+  },
+  searchInput: { flex: 1, fontSize: 15, color: '#1A1A1A' },
+  courseRow: {
+    flexDirection: 'row', alignItems: 'center', gap: 12,
+    paddingVertical: 13, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#F2F2F7',
+  },
+  courseRowSelected: { backgroundColor: '#F6FEF8', borderRadius: 10, paddingHorizontal: 8 },
+  courseRowInfo: { flex: 1 },
+  courseRowName: { fontSize: 15, fontWeight: '600', color: '#1A1A1A' },
+  courseRowMeta: { fontSize: 12, color: '#8E8E93', marginTop: 2 },
 
   paceRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   paceInput: { flex: 1, textAlign: 'center' },

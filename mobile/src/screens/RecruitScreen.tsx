@@ -24,9 +24,10 @@ const MY_ID = 'user1';
 const MY_NAME = '백선웅';
 
 function formatPace(pace: number): string {
-  const min = Math.floor(pace);
-  const sec = Math.round((pace - min) * 60);
-  return `${min}'${String(sec).padStart(2, '0')}"`;
+  if (!pace || pace <= 0) return '--';
+  const min = Math.floor(pace / 60);
+  const sec = String(pace % 60).padStart(2, '0');
+  return `${min}'${sec}"`;
 }
 
 function MemberDots({ count, max }: { count: number; max: number }) {
@@ -225,7 +226,6 @@ export default function RecruitScreen({ navigation }: Props) {
         {/* 헤더 */}
         <View style={styles.header}>
           <View>
-            <Text style={styles.eyebrow}>Shape Run</Text>
             <Text style={styles.pageTitle}>모집</Text>
           </View>
           <TouchableOpacity
@@ -346,8 +346,7 @@ const styles = StyleSheet.create({
   scroll: { paddingHorizontal: 20, gap: 28 },
 
   header: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between' },
-  eyebrow: { fontSize: 13, color: colors.subtext, fontWeight: '500' },
-  pageTitle: { fontSize: 36, fontWeight: '900', color: colors.text, letterSpacing: -0.8, marginTop: 2 },
+  pageTitle: { fontSize: 36, fontFamily: 'Pretendard-Bold', color: colors.text, letterSpacing: -0.8, lineHeight: 44 },
   createBtn: {
     flexDirection: 'row', alignItems: 'center', gap: 4,
     backgroundColor: colors.text, borderRadius: 20,

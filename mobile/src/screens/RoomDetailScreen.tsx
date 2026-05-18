@@ -11,6 +11,7 @@ import {
   TextInput,
   TouchableOpacity,
   View,
+  type DimensionValue,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -280,7 +281,7 @@ export default function RoomDetailScreen({ route, navigation }: Props) {
                       onPress={() => !vote.closed && castVote(vote.id, option.id)}
                       activeOpacity={vote.closed ? 1 : 0.75}
                     >
-                      <View style={[styles.voteBar, { width: `${pct}%` as any }]} />
+                      <View style={[styles.voteBar, { width: `${pct}%` as DimensionValue }]} />
                       <View style={styles.voteOptionContent}>
                         <Text style={[styles.voteOptionLabel, isSelected && { color: colors.accentDeep, fontWeight: '700' }]}>
                           {option.label}
