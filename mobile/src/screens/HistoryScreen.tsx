@@ -1,8 +1,9 @@
-import { useMemo, useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View, type DimensionValue } from 'react-native';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View, type DimensionValue } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { mockRunRecords } from '../data/mockData';
+import { getRecords } from '../api/records';
+import { colors } from '../theme';
 import { formatPaceSeconds } from '../lib/format';
 import { RunRecord } from '../types';
 import type { HistoryStackScreenProps } from '../navigation/types';
@@ -80,8 +81,8 @@ function calcStreak(records: RunRecord[]): { current: number; longest: number; r
 }
 
 // ── 스트릭 모달 ───────────────────────────────────────────────
-function StreakModal({ visible, onClose }: { visible: boolean; onClose: () => void }) {
-  const { current, longest, recentDays } = useMemo(() => calcStreak(mockRunRecords), []);
+function StreakModal({ visible, onClose, records }: { visible: boolean; onClose: () => void; records: RunRecord[] }) {
+  const { current, longest, recentDays } = useMemo(() => calcStreak(records), [records]);
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
@@ -107,7 +108,7 @@ function StreakModal({ visible, onClose }: { visible: boolean; onClose: () => vo
             </View>
             <View style={modalStyles.streakStatDivider} />
             <View style={modalStyles.streakStatItem}>
-              <Text style={modalStyles.streakStatVal}>{mockRunRecords.length}</Text>
+              <Text style={modalStyles.streakStatVal}>{records.length}</Text>
               <Text style={modalStyles.streakStatSub}>총 달리기</Text>
             </View>
           </View>
@@ -270,6 +271,7 @@ function StatsView({
   onGoalsChange,
   period,
   onPeriodChange,
+  allRecords,
 }: {
   onOpenRecord: (r: RunRecord) => void;
   showGoal: boolean;
@@ -278,10 +280,9 @@ function StatsView({
   onGoalsChange: (g: Record<StatPeriod, number>) => void;
   period: StatPeriod;
   onPeriodChange: (p: StatPeriod) => void;
+  allRecords: RunRecord[];
 }) {
   const now = useMemo(() => new Date(), []);
-
-  const allRecords = mockRunRecords;
 
   const weekData = useMemo(() => {
     const today = now;
@@ -480,25 +481,42 @@ function StatsView({
 export default function HistoryScreen({ navigation }: Props) {
   const insets = useSafeAreaInsets();
   const now = new Date();
+  const [records, setRecords] = useState<RunRecord[]>([]);
+  const [loadingRecords, setLoadingRecords] = useState(true);
   const [viewMode, setViewMode] = useState<ViewMode>('calendar');
   const [year, setYear] = useState(now.getFullYear());
   const [month, setMonth] = useState(now.getMonth());
   const [statPeriod, setStatPeriod] = useState<StatPeriod>('week');
   const [goals, setGoals] = useState<Record<StatPeriod, number>>(DEFAULT_GOALS);
   const [showGoal, setShowGoal] = useState(false);
-  const streakInfo = useMemo(() => calcStreak(mockRunRecords), []);
+
+  const loadRecords = useCallback(async () => {
+    try {
+      setLoadingRecords(true);
+      const data = await getRecords();
+      setRecords(data);
+    } catch {
+      // keep empty records on error
+    } finally {
+      setLoadingRecords(false);
+    }
+  }, []);
+
+  useEffect(() => { void loadRecords(); }, [loadRecords]);
+
+  const streakInfo = useMemo(() => calcStreak(records), [records]);
 
   const todayStr = toDateKey(now.getFullYear(), now.getMonth(), now.getDate());
 
   const recordsByDate = useMemo(
     () =>
-      mockRunRecords.reduce<Record<string, RunRecord[]>>((acc, record) => {
+      records.reduce<Record<string, RunRecord[]>>((acc, record) => {
         const dateKey = record.startTime.split('T')[0];
         if (!acc[dateKey]) acc[dateKey] = [];
         acc[dateKey].push(record);
         return acc;
       }, {}),
-    [],
+    [records],
   );
 
   const daysInMonth = getDaysInMonth(year, month);
@@ -560,6 +578,14 @@ export default function HistoryScreen({ navigation }: Props) {
     if (!record) return;
     navigation.navigate('RecordDetail', { record });
   };
+
+  if (loadingRecords) {
+    return (
+      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.card }}>
+        <ActivityIndicator size="large" color={colors.primary} />
+      </View>
+    );
+  }
 
   return (
     <View style={styles.root}>
@@ -667,10 +693,11 @@ export default function HistoryScreen({ navigation }: Props) {
           onGoalsChange={setGoals}
           period={statPeriod}
           onPeriodChange={setStatPeriod}
+          allRecords={records}
         />
       )}
 
-      <StreakModal visible={streakVisible} onClose={() => setStreakVisible(false)} />
+      <StreakModal visible={streakVisible} onClose={() => setStreakVisible(false)} records={records} />
 
       {/* ── 연/월 피커 모달 ── */}
       <Modal visible={pickerVisible} transparent animationType="fade" onRequestClose={() => setPickerVisible(false)}>

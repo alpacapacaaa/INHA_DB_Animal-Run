@@ -4,7 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import * as Location from 'expo-location';
 import MapView, { Marker, Polyline } from 'react-native-maps';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { getCourseById } from '../data/mockData';
+import { saveRecord } from '../api/records';
 import { colors } from '../theme';
 import { difficultyLabel, formatDistance, formatPaceSeconds } from '../lib/format';
 import type { RunStackScreenProps } from '../navigation/types';
@@ -15,8 +15,7 @@ type RunState = 'ready' | 'running' | 'paused';
 
 export default function RunScreen({ route, navigation }: Props) {
   const insets = useSafeAreaInsets();
-  const courseId = route.params?.courseId;
-  const course = courseId ? getCourseById(courseId) : undefined;
+  const { course } = route.params ?? {};
 
   const [runState, setRunState] = useState<RunState>('ready');
   const [elapsedTime, setElapsedTime] = useState(0);
@@ -100,26 +99,25 @@ export default function RunScreen({ route, navigation }: Props) {
       { text: '계속 달리기', style: 'cancel' },
       {
         text: '저장',
-        onPress: () => {
+        onPress: async () => {
           const now = new Date();
           const isoStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}T${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:00`;
           const avgPaceSec = currentPace > 0 ? Math.round(currentPace * 60) : 329;
-          navigation.replace('RunComplete', {
-            record: {
-              id: Date.now(),
-              courseId: course?.id,
-              courseName: course?.name ?? '자유 달리기',
-              startTime: isoStr,
-              distance: Number(distance.toFixed(2)),
-              elapsedTime,
-              averagePace: avgPaceSec,
-              fastestPace: Math.round(avgPaceSec * 0.92),
-              segmentPaces: [319, 333, 338, 325],
-              calories: Math.round(distance * 67),
-              district: course?.district ?? '출발지 자동 기록',
-            },
+          const cal = Math.round(distance * 67);
+          const record = {
             courseId: course?.id,
-          });
+            courseName: course?.name ?? '자유 달리기',
+            startTime: isoStr,
+            distance: Number(distance.toFixed(2)),
+            elapsedTime,
+            averagePace: avgPaceSec,
+            fastestPace: Math.round(avgPaceSec * 0.92),
+            segmentPaces: [319, 333, 338, 325],
+            calories: cal,
+            district: course?.district ?? '출발지 자동 기록',
+          };
+          const saved = await saveRecord(record).catch(() => ({ ...record, id: Date.now() }));
+          navigation.replace('RunComplete', { record: saved, courseId: course?.id });
         },
       },
     ]);

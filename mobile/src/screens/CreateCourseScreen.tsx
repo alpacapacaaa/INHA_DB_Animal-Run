@@ -4,7 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors } from '../theme';
 import { difficultyLabel, formatDistance } from '../lib/format';
-import { mockCourses } from '../data/mockData';
+import { createCourse } from '../api/courses';
 import { useToast } from '../components/Toast';
 import type { RunStackScreenProps } from '../navigation/types';
 
@@ -26,34 +26,28 @@ export default function CreateCourseScreen({ route, navigation }: Props) {
   const [description, setDescription] = useState('');
   const [caution, setCaution] = useState('');
   const [difficulty, setDifficulty] = useState(3);
+  const [submitting, setSubmitting] = useState(false);
 
   const canSave = name.trim().length > 0 && shape.trim().length > 0;
 
-  const handleSave = () => {
-    mockCourses.push({
-      id: Date.now(),
-      name: name.trim(),
-      shape: shape.trim(),
-      region: '서울',
-      district: record.district ?? '미확인',
-      distance: record.distance,
-      difficulty,
-      isOfficial: false,
-      likes: 0,
-      shares: 0,
-      runCount: 1,
-      description: description.trim() || '사용자가 직접 달리고 등록한 코스예요.',
-      gradeByOfficial: 0,
-      gradeByUser: 0,
-      nearbyDistanceKm: 0,
-      minLikesForRecommend: 50,
-      cautions: caution.trim() ? [caution.trim()] : [],
-      coverColor: '#F2F2F7',
-      routeCoordinates: [],
-    });
-
-    showToast('코스가 등록됐어요!');
-    navigation.getParent()?.navigate('Course' as never);
+  const handleSave = async () => {
+    if (!canSave || submitting) return;
+    setSubmitting(true);
+    try {
+      await createCourse({
+        recordId: record.id,
+        name: name.trim(),
+        shape: shape.trim(),
+        description: description.trim() || '사용자가 직접 달리고 등록한 코스예요.',
+        difficulty,
+      });
+      showToast('코스가 등록됐어요!');
+      navigation.getParent()?.navigate('Course' as never);
+    } catch {
+      showToast('코스 등록에 실패했어요.', 'error');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const startTime = record.startTime.split('T')[1]?.slice(0, 5) ?? '';
@@ -72,9 +66,9 @@ export default function CreateCourseScreen({ route, navigation }: Props) {
         </TouchableOpacity>
         <Text style={styles.topTitle}>코스 등록하기</Text>
         <TouchableOpacity
-          style={[styles.saveBtn, !canSave && styles.saveBtnDisabled]}
-          onPress={handleSave}
-          disabled={!canSave}
+          style={[styles.saveBtn, (!canSave || submitting) && styles.saveBtnDisabled]}
+          onPress={() => { void handleSave(); }}
+          disabled={!canSave || submitting}
           activeOpacity={0.85}
         >
           <Text style={[styles.saveBtnText, !canSave && styles.saveBtnTextDisabled]}>저장</Text>
@@ -189,9 +183,9 @@ export default function CreateCourseScreen({ route, navigation }: Props) {
 
       {/* 저장 버튼 */}
       <TouchableOpacity
-        style={[styles.primaryBtn, !canSave && styles.primaryBtnDisabled]}
-        onPress={handleSave}
-        disabled={!canSave}
+        style={[styles.primaryBtn, (!canSave || submitting) && styles.primaryBtnDisabled]}
+        onPress={() => { void handleSave(); }}
+        disabled={!canSave || submitting}
         activeOpacity={0.88}
       >
         <Ionicons name="checkmark-circle" size={20} color={canSave ? colors.card : colors.subtext} />

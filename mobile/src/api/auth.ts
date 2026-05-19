@@ -1,51 +1,88 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import client from './client';
-import { mockUserProfile as mockUser } from '../data/mockData';
-import type { UserProfile } from '../types';
+import type { RunLevel } from '../types';
 
-interface LoginPayload {
-  email: string;
-  password: string;
+interface SigninResponse {
+  userId: number;
+  token: string;
 }
 
-interface AuthResponse {
+interface ProfileResponse {
+  userName: string;
+  email: string;
+  level: RunLevel | null;
+  levelTested: boolean;
+}
+
+interface ApiResponse<T> {
+  status: number;
+  message: string;
+  data: T;
+}
+
+export interface AuthResult {
   token: string;
   userId: number;
 }
 
-export async function login(payload: LoginPayload): Promise<AuthResponse> {
-  // TODO: replace with real API call
-  // const { data } = await client.post<AuthResponse>('/auth/login', payload);
-  // await AsyncStorage.setItem('token', data.token);
-  // return data;
-
-  void payload;
-  await AsyncStorage.setItem('token', 'mock-token');
-  return { token: 'mock-token', userId: 1 };
+export interface UserProfileData {
+  id: string;
+  name: string;
+  email: string;
+  level: RunLevel | null;
+  levelTested: boolean;
 }
 
-export async function signup(payload: LoginPayload & { userName: string }): Promise<AuthResponse> {
-  // TODO: replace with real API call
-  // const { data } = await client.post<AuthResponse>('/auth/signup', payload);
-  // await AsyncStorage.setItem('token', data.token);
-  // return data;
+export async function login(payload: { email: string; password: string }): Promise<AuthResult> {
+  const { data } = await client.post<ApiResponse<SigninResponse>>('/api/users/signin', payload);
+  await AsyncStorage.setItem('token', data.data.token);
+  await AsyncStorage.setItem('userId', String(data.data.userId));
+  return { token: data.data.token, userId: data.data.userId };
+}
 
-  void payload;
-  await AsyncStorage.setItem('token', 'mock-token');
-  return { token: 'mock-token', userId: 1 };
+export async function signup(payload: { email: string; password: string; userName: string }): Promise<AuthResult> {
+  await client.post('/api/users/signup', payload);
+  return login({ email: payload.email, password: payload.password });
 }
 
 export async function logout(): Promise<void> {
-  // TODO: replace with real API call
-  // try { await client.post('/auth/logout'); } catch { /* ignore */ }
+  try {
+    await client.post('/api/users/signout');
+  } catch {
+    // ignore — still clear local storage
+  }
   await AsyncStorage.removeItem('token');
+  await AsyncStorage.removeItem('userId');
 }
 
-export async function getMe(): Promise<UserProfile> {
-  // TODO: replace with real API call
-  // const { data } = await client.get<UserProfile>('/users/me');
-  // return data;
-  return mockUser;
+export async function getMe(): Promise<UserProfileData> {
+  const { data } = await client.get<ApiResponse<ProfileResponse>>('/api/users/me');
+  const userId = await AsyncStorage.getItem('userId');
+  return {
+    id: userId ?? '',
+    name: data.data.userName,
+    email: data.data.email,
+    level: data.data.level,
+    levelTested: data.data.levelTested,
+  };
+}
+
+export async function updateProfile(req: { userName?: string; email?: string; password?: string }): Promise<void> {
+  await client.patch('/api/users/me', req);
+}
+
+export async function updateLevel(level: RunLevel): Promise<void> {
+  await client.patch('/api/users/me/level', { level });
+}
+
+export async function deleteAccount(): Promise<void> {
+  await client.delete('/api/users/me');
+  await AsyncStorage.removeItem('token');
+  await AsyncStorage.removeItem('userId');
+}
+
+export async function getStoredUserId(): Promise<string> {
+  return (await AsyncStorage.getItem('userId')) ?? '';
 }
 
 export { client };

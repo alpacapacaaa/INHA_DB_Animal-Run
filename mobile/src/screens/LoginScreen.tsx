@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { login, signup } from '../api/auth';
 import { colors } from '../theme';
 import type { RootStackScreenProps } from '../navigation/types';
 
@@ -12,9 +13,31 @@ export default function LoginScreen({ navigation }: Props) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [userName, setUserName] = useState('');
+  const [loading, setLoading] = useState(false);
 
-  const handleSubmit = () => {
-    navigation.replace('Main');
+  const handleSubmit = async () => {
+    if (!email.trim() || !password.trim()) {
+      Alert.alert('알림', '이메일과 비밀번호를 입력해주세요.');
+      return;
+    }
+    if (mode === 'signup' && !userName.trim()) {
+      Alert.alert('알림', '닉네임을 입력해주세요.');
+      return;
+    }
+    setLoading(true);
+    try {
+      if (mode === 'login') {
+        await login({ email: email.trim(), password });
+      } else {
+        await signup({ email: email.trim(), password, userName: userName.trim() });
+      }
+      navigation.replace('Main');
+    } catch (e: unknown) {
+      const msg = (e as { response?: { data?: { message?: string } } })?.response?.data?.message;
+      Alert.alert('오류', msg ?? '요청에 실패했어요. 다시 시도해주세요.');
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -88,8 +111,10 @@ export default function LoginScreen({ navigation }: Props) {
             />
           </View>
 
-          <TouchableOpacity style={styles.submitBtn} onPress={handleSubmit} activeOpacity={0.88}>
-            <Text style={styles.submitBtnText}>{mode === 'login' ? '로그인' : '가입하기'}</Text>
+          <TouchableOpacity style={[styles.submitBtn, loading && { opacity: 0.7 }]} onPress={handleSubmit} activeOpacity={0.88} disabled={loading}>
+            {loading
+              ? <ActivityIndicator color={colors.card} />
+              : <Text style={styles.submitBtnText}>{mode === 'login' ? '로그인' : '가입하기'}</Text>}
           </TouchableOpacity>
 
           {mode === 'login' && (
