@@ -29,6 +29,8 @@ public enum ErrorCode {
     ROOM_TITLE_DUPLICATE(409, "이미 사용 중인 방 이름입니다."),
     ROOM_PASSWORD_INCORRECT(401, "방 비밀번호가 올바르지 않습니다."),
     ALREADY_IN_ROOM(409, "이미 참여한 방입니다."),
+    JOIN_REQUEST_ALREADY_EXISTS(409, "이미 참가 신청한 방입니다."),
+    ROOM_JOIN_TYPE_MISMATCH(400, "해당 방의 참여 방식과 맞지 않습니다."),
     NOT_ROOM_MEMBER(404, "방 멤버가 아닙니다."),
     NOT_ROOM_HOST(403, "방장만 가능한 작업입니다."),
     ROOM_HOST_CANNOT_LEAVE(400, "방장은 위임 후 나갈 수 있습니다."),
