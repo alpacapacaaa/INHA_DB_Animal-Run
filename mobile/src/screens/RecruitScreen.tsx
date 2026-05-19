@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
+  ActivityIndicator,
   Modal,
   Pressable,
   ScrollView,
@@ -12,16 +13,15 @@ import {
 import * as Clipboard from 'expo-clipboard';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { mockRooms } from '../data/mockData';
-import type { JoinRequest, Room } from '../types';
+import { getRooms, joinRoom, requestJoin } from '../api/rooms';
+import { getStoredUserId } from '../api/auth';
+import type { Room } from '../types';
 import { colors } from '../theme';
 import { useToast } from '../components/Toast';
 import type { RecruitStackScreenProps } from '../navigation/types';
 
 type Props = RecruitStackScreenProps<'RecruitHome'>;
 
-const MY_ID = 'user1';
-const MY_NAME = '백선웅';
 
 function formatPace(pace: number): string {
   if (!pace || pace <= 0) return '--';
@@ -74,8 +74,8 @@ function InviteCodeChip({ code }: { code: string }) {
   );
 }
 
-function RoomCard({ room, onPress }: { room: Room; onPress: () => void }) {
-  const isHost = room.members.find((m) => m.id === MY_ID)?.role === 'host';
+function RoomCard({ room, onPress, myId }: { room: Room; onPress: () => void; myId: string }) {
+  const isHost = room.members.find((m) => m.id === myId)?.role === 'host';
   const hostMember = room.members.find((m) => m.role === 'host');
   const hasPending = isHost && room.pendingRequests.length > 0;
 
@@ -151,7 +151,24 @@ export default function RecruitScreen({ navigation }: Props) {
   const insets = useSafeAreaInsets();
   const { showToast } = useToast();
 
-  const [rooms, setRooms] = useState<Room[]>(() => JSON.parse(JSON.stringify(mockRooms)));
+  const [rooms, setRooms] = useState<Room[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [myId, setMyId] = useState('');
+
+  const loadRooms = useCallback(async () => {
+    try {
+      setLoading(true);
+      const [data, userId] = await Promise.all([getRooms(), getStoredUserId()]);
+      setRooms(data);
+      setMyId(userId);
+    } catch {
+      showToast('방 목록을 불러오지 못했어요.', 'error');
+    } finally {
+      setLoading(false);
+    }
+  }, [showToast]);
+
+  useEffect(() => { void loadRooms(); }, [loadRooms]);
 
   // 방 참가 모달
   const [joinModal, setJoinModal] = useState(false);
@@ -175,7 +192,7 @@ export default function RecruitScreen({ navigation }: Props) {
       showToast('초대 코드를 찾을 수 없어요.', 'error');
       return;
     }
-    if (room.members.some((m) => m.id === MY_ID)) {
+    if (room.members.some((m) => m.id === myId)) {
       showToast('이미 참가 중인 방이에요.');
       resetJoinModal();
       return;
@@ -184,38 +201,32 @@ export default function RecruitScreen({ navigation }: Props) {
     if (room.joinType === 'password') {
       setJoinStep('password');
     } else {
-      // approval: send request
-      const req: JoinRequest = {
-        id: `req-${Date.now()}`,
-        userId: MY_ID,
-        userName: MY_NAME,
-        requestedAt: new Date().toISOString().slice(0, 10),
-      };
-      setRooms((prev) =>
-        prev.map((r) => r.id === room.id ? { ...r, pendingRequests: [...r.pendingRequests, req] } : r),
-      );
-      setJoinStep('pending');
+      void requestJoin(room.id)
+        .then(() => { setJoinStep('pending'); })
+        .catch(() => showToast('참가 신청에 실패했어요.', 'error'));
     }
   }
 
   function handlePasswordSubmit() {
     if (!foundRoom) return;
-    if (joinPw !== foundRoom.password) {
-      showToast('비밀번호가 틀렸어요.', 'error');
-      return;
-    }
-    setRooms((prev) =>
-      prev.map((r) =>
-        r.id === foundRoom.id
-          ? { ...r, members: [...r.members, { id: MY_ID, name: MY_NAME, role: 'member' }] }
-          : r,
-      ),
-    );
-    showToast('참가했어요!');
-    resetJoinModal();
+    void joinRoom(foundRoom.id, joinPw)
+      .then(() => {
+        showToast('참가했어요!');
+        resetJoinModal();
+        void loadRooms();
+      })
+      .catch(() => showToast('비밀번호가 틀렸어요.', 'error'));
   }
 
-  const myRooms = rooms.filter((r) => r.members.some((m) => m.id === MY_ID));
+  const myRooms = rooms.filter((r) => r.members.some((m) => m.id === myId));
+
+  if (loading) {
+    return (
+      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.card }}>
+        <ActivityIndicator size="large" color={colors.primary} />
+      </View>
+    );
+  }
 
   return (
     <View style={{ flex: 1, backgroundColor: '#fff' }}>
@@ -267,6 +278,7 @@ export default function RecruitScreen({ navigation }: Props) {
                 key={room.id}
                 room={room}
                 onPress={() => navigation.navigate('RoomDetail', { roomId: room.id })}
+                myId={myId}
               />
             ))}
           </View>

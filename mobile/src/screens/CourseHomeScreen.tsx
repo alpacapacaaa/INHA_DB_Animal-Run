@@ -1,5 +1,6 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  ActivityIndicator,
   Alert,
   Image,
   ImageBackground,
@@ -14,7 +15,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { mockCourses } from '../data/mockData';
+import { fetchCourses } from '../api/courses';
 import { colors } from '../theme';
 import { difficultyLabel, formatDistance } from '../lib/format';
 import type { Course } from '../types';
@@ -99,6 +100,7 @@ function filterCourses({
   creatorType,
   recommendType,
   sortType,
+  allCourses,
 }: {
   search: string;
   selectedRegion: string;
@@ -106,9 +108,10 @@ function filterCourses({
   creatorType: CreatorType;
   recommendType: RecommendType;
   sortType: SortType;
+  allCourses: Course[];
 }) {
   const query = search.trim().toLowerCase();
-  let courses = mockCourses;
+  let courses = allCourses;
 
   if (query) {
     courses = courses.filter((course) =>
@@ -168,6 +171,8 @@ function filterCourses({
 
 export default function CourseHomeScreen({ navigation }: Props) {
   const insets = useSafeAreaInsets();
+  const [courses, setCourses] = useState<Course[]>([]);
+  const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [selectedRegion, setSelectedRegion] = useState(ALL);
   const [selectedDistrict, setSelectedDistrict] = useState(ALL);
@@ -178,30 +183,44 @@ export default function CourseHomeScreen({ navigation }: Props) {
   const [searchModalVisible, setSearchModalVisible] = useState(false);
   const [searchDraft, setSearchDraft] = useState('');
 
+  const loadCourses = useCallback(async () => {
+    try {
+      setLoading(true);
+      const data = await fetchCourses({ size: 100 });
+      setCourses(data);
+    } catch {
+      Alert.alert('오류', '코스 목록을 불러오지 못했어요.');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => { void loadCourses(); }, [loadCourses]);
+
   const regionOptions = useMemo(
-    () => uniqueValues([...REGION_OPTIONS, ...mockCourses.map((course) => course.region)]),
-    [],
+    () => uniqueValues([...REGION_OPTIONS, ...courses.map((course) => course.region)]),
+    [courses],
   );
   const districtOptions = useMemo(() => {
     const baseDistricts = selectedRegion === ALL
       ? uniqueValues(Object.values(DISTRICTS_BY_REGION).flat())
       : DISTRICTS_BY_REGION[selectedRegion] ?? [];
-    const scopedCourses = selectedRegion === ALL ? mockCourses : mockCourses.filter((course) => course.region === selectedRegion);
+    const scopedCourses = selectedRegion === ALL ? courses : courses.filter((course) => course.region === selectedRegion);
 
     return [ALL, ...uniqueValues([...baseDistricts, ...scopedCourses.map((course) => course.district)])];
-  }, [selectedRegion]);
+  }, [selectedRegion, courses]);
 
   const visibleCourses = useMemo(
-    () => filterCourses({ search, selectedRegion, selectedDistrict, creatorType, recommendType, sortType }),
-    [creatorType, recommendType, search, selectedDistrict, selectedRegion, sortType],
+    () => filterCourses({ search, selectedRegion, selectedDistrict, creatorType, recommendType, sortType, allCourses: courses }),
+    [creatorType, recommendType, search, selectedDistrict, selectedRegion, sortType, courses],
   );
 
   const nearbyCourses = useMemo(
-    () => [...mockCourses].sort((a, b) => a.nearbyDistanceKm - b.nearbyDistanceKm),
-    [],
+    () => [...courses].sort((a, b) => a.nearbyDistanceKm - b.nearbyDistanceKm),
+    [courses],
   );
 
-  const featuredCourse = nearbyCourses[0] ?? mockCourses[0];
+  const featuredCourse = nearbyCourses[0] ?? courses[0];
 
   const handleRegionChange = (region: string) => {
     setSelectedRegion(region);
@@ -224,7 +243,7 @@ export default function CourseHomeScreen({ navigation }: Props) {
   };
 
   const goToCourse = (course: Course) => {
-    navigation.navigate('CourseDetail', { courseId: course.id });
+    navigation.navigate('CourseDetail', { courseId: course.id, course });
   };
 
   const openSearch = () => {
@@ -251,6 +270,14 @@ export default function CourseHomeScreen({ navigation }: Props) {
     });
   };
 
+  if (loading) {
+    return (
+      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.card }}>
+        <ActivityIndicator size="large" color={colors.primary} />
+      </View>
+    );
+  }
+
   return (
     <>
       <ScrollView
@@ -265,7 +292,7 @@ export default function CourseHomeScreen({ navigation }: Props) {
         </View>
       </View>
 
-      <TouchableOpacity activeOpacity={0.9} onPress={() => goToCourse(featuredCourse)}>
+      {featuredCourse && <TouchableOpacity activeOpacity={0.9} onPress={() => goToCourse(featuredCourse)}>
         <ImageBackground
           source={featuredCourse.coverImageUrl ? { uri: featuredCourse.coverImageUrl } : undefined}
           style={[styles.featured, !featuredCourse.coverImageUrl && { backgroundColor: featuredCourse.coverColor }]}
@@ -287,7 +314,7 @@ export default function CourseHomeScreen({ navigation }: Props) {
             </View>
           </View>
         </ImageBackground>
-      </TouchableOpacity>
+      </TouchableOpacity>}
 
       <View style={styles.finderPanel}>
         <TouchableOpacity style={styles.searchBar} activeOpacity={0.78} onPress={openSearch}>
@@ -385,6 +412,7 @@ export default function CourseHomeScreen({ navigation }: Props) {
         onClose={() => setSearchModalVisible(false)}
         onSubmit={applySearch}
         onSelectCourse={selectSearchResult}
+        allCourses={courses}
       />
     </>
   );
@@ -495,6 +523,7 @@ function CourseSearchModal({
   onClose,
   onSubmit,
   onSelectCourse,
+  allCourses,
 }: {
   visible: boolean;
   query: string;
@@ -502,12 +531,13 @@ function CourseSearchModal({
   onClose: () => void;
   onSubmit: () => void;
   onSelectCourse: (course: Course) => void;
+  allCourses: Course[];
 }) {
   const insets = useSafeAreaInsets();
   const results = useMemo(() => {
     const trimmed = query.trim().toLowerCase();
-    const courses = trimmed
-      ? mockCourses.filter((course) =>
+    const filtered = trimmed
+      ? allCourses.filter((course) =>
         [
           course.name,
           course.region,
@@ -516,10 +546,10 @@ function CourseSearchModal({
           difficultyLabel(course.difficulty),
         ].some((value) => value.toLowerCase().includes(trimmed)),
       )
-      : [...mockCourses].sort((a, b) => a.nearbyDistanceKm - b.nearbyDistanceKm);
+      : [...allCourses].sort((a, b) => a.nearbyDistanceKm - b.nearbyDistanceKm);
 
-    return courses.slice(0, 8);
-  }, [query]);
+    return filtered.slice(0, 8);
+  }, [query, allCourses]);
 
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={onClose}>

@@ -1,11 +1,11 @@
-import { useState } from 'react';
-import { Alert, Image, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { ActivityIndicator, Alert, Image, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import MapView, { Polyline } from 'react-native-maps';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import EmptyState from '../components/EmptyState';
-import { getCourseById } from '../data/mockData';
-import { createReview, deleteReview, updateReview } from '../api/courses';
+import { createReview, deleteReview, getCourseDetail, getReviews, updateReview } from '../api/courses';
+import { getStoredUserId } from '../api/auth';
 import { formatDistance } from '../lib/format';
 import { colors } from '../theme';
 import type { Course } from '../types';
@@ -36,9 +36,11 @@ function compactNumber(value: number) {
 }
 
 export default function CourseDetailScreen({ route, navigation }: Props) {
-  const { courseId } = route.params;
-  const course = getCourseById(courseId);
+  const { courseId, course: initialCourse } = route.params;
   const insets = useSafeAreaInsets();
+  const [course, setCourse] = useState<Course | undefined>(initialCourse);
+  const [loading, setLoading] = useState(!initialCourse);
+  const [myReviewId, setMyReviewId] = useState<number | null>(null);
   const [introExpanded, setIntroExpanded] = useState(false);
   const [routeModalVisible, setRouteModalVisible] = useState(false);
   const [reviewModalVisible, setReviewModalVisible] = useState(false);
@@ -46,7 +48,39 @@ export default function CourseDetailScreen({ route, navigation }: Props) {
   const [myGradeDraft, setMyGradeDraft] = useState(0);
   const [myContent, setMyContent] = useState('');
   const [myContentDraft, setMyContentDraft] = useState('');
+
+  useEffect(() => {
+    async function load() {
+      try {
+        setLoading(true);
+        const [detail, reviewList, userId] = await Promise.all([
+          getCourseDetail(courseId),
+          getReviews(courseId),
+          getStoredUserId(),
+        ]);
+        setCourse((prev) => prev
+          ? { ...prev, description: detail.description, difficulty: detail.difficulty, gradeByOfficial: detail.gradeByOfficial, gradeByUser: detail.gradeByUser ?? 0, routeCoordinates: detail.routeCoordinates?.length ? detail.routeCoordinates : prev.routeCoordinates }
+          : undefined);
+        const mine = reviewList.find((r) => r.userId === userId);
+        if (mine) {
+          setMyReviewId(mine.reviewId);
+          setMyGrade(mine.grade);
+          setMyContent(mine.content ?? '');
+        }
+      } catch {
+        // use initialCourse data as-is on error
+      } finally {
+        setLoading(false);
+      }
+    }
+    void load();
+  }, [courseId]);
+
   const region = course ? routeRegion(course.routeCoordinates) : undefined;
+
+  if (loading && !course) {
+    return <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}><ActivityIndicator size="large" color={colors.primary} /></View>;
+  }
 
   if (!course) {
     return <EmptyState icon="map-outline" title="코스를 찾을 수 없어요" />;
@@ -62,7 +96,7 @@ export default function CourseDetailScreen({ route, navigation }: Props) {
   const handleStartRun = () => {
     navigation.getParent()?.navigate('Run', {
       screen: 'RunTracker',
-      params: { courseId: course.id },
+      params: { courseId: course.id, course },
     });
   };
 
@@ -193,7 +227,7 @@ export default function CourseDetailScreen({ route, navigation }: Props) {
                   activeOpacity={0.75}
                   onPress={() => Alert.alert('리뷰 삭제', '리뷰를 삭제할까요?', [
                     { text: '취소', style: 'cancel' },
-                    { text: '삭제', style: 'destructive', onPress: async () => { await deleteReview(course.id); setMyGrade(0); setMyContent(''); } },
+                    { text: '삭제', style: 'destructive', onPress: async () => { if (myReviewId) await deleteReview(myReviewId); setMyGrade(0); setMyContent(''); setMyReviewId(null); } },
                   ])}
                 >
                   <Text style={styles.deleteReviewBtnText}>삭제</Text>
@@ -284,14 +318,22 @@ export default function CourseDetailScreen({ route, navigation }: Props) {
             disabled={myGradeDraft === 0}
             activeOpacity={0.85}
             onPress={async () => {
-              if (myGrade > 0) {
-                await updateReview(course.id, { grade: myGradeDraft, content: myContentDraft });
-              } else {
-                await createReview(course.id, { grade: myGradeDraft, content: myContentDraft });
+              try {
+                if (myReviewId) {
+                  await updateReview(myReviewId, { grade: myGradeDraft, content: myContentDraft });
+                } else {
+                  await createReview(courseId, { grade: myGradeDraft, content: myContentDraft });
+                  const updated = await getReviews(courseId);
+                  const userId = await getStoredUserId();
+                  const mine = updated.find((r) => r.userId === userId);
+                  if (mine) setMyReviewId(mine.reviewId);
+                }
+                setMyGrade(myGradeDraft);
+                setMyContent(myContentDraft);
+                setReviewModalVisible(false);
+              } catch {
+                Alert.alert('오류', '리뷰 저장에 실패했어요.');
               }
-              setMyGrade(myGradeDraft);
-              setMyContent(myContentDraft);
-              setReviewModalVisible(false);
             }}
           >
             <Text style={styles.reviewSubmitBtnText}>저장</Text>

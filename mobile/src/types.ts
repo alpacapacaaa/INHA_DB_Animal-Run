@@ -123,10 +123,18 @@ export interface UserProfile {
   id: string;
   name: string;
   email?: string;
-  level?: RunLevel;
+  level?: RunLevel | null;
   levelTested: boolean;
-  totalDistance: number;
-  averagePace: number;
-  records: RunRecord[];
-  shoes: RunningShoe[];
+  totalDistance?: number;
+  averagePace?: number;
+  records?: RunRecord[];
+  shoes?: RunningShoe[];
+}
+
+export interface CourseReview {
+  reviewId: number;
+  userId: string;
+  grade: number;
+  content: string | null;
+  reviewedDate: string;
 }

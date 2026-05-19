@@ -1,102 +1,194 @@
-import { mockCourses, getCourseById as getMockCourseById } from '../data/mockData';
+import client from './client';
+import { getStoredUserId } from './auth';
 import type { Course } from '../types';
 
-interface CourseListParams {
-  district?: string;
-  difficulty?: number;
-  sortBy?: 'likes' | 'distance' | 'runCount';
-  page?: number;
-  limit?: number;
-}
-
-interface CourseCreateRequest {
+interface CourseFindResponse {
+  id: number;
   name: string;
+  gpsData: unknown;
   shape: string;
   region: string;
-  district: string;
+  runCount: number;
+  distance: number;
+  likes: number;
+  gradeByUser: number;
+}
+
+interface CourseDetailResponse {
+  gpsData: unknown;
   distance: number;
   difficulty: number;
   description: string;
-  cautions: string[];
-  recordId: number;
+  gradeByOfficial: number;
+  gradeByUser: number;
 }
 
-interface ReviewRequest {
+export interface CourseReview {
+  reviewId: number;
+  userId: string;
   grade: number;
-  content?: string;
+  content: string | null;
+  reviewedDate: string;
+}
+
+interface PagedResponse<T> {
+  content: T[];
+  number: number;
+  totalPages: number;
+}
+
+export interface CourseDetailData extends Partial<Course> {
+  description: string;
+  difficulty: number;
+  gradeByOfficial: number;
+}
+
+function parseGpsData(raw: unknown): { latitude: number; longitude: number }[] {
+  if (!raw) return [];
+  try {
+    // GeoJSON LineString: { type: "LineString", coordinates: [[lng, lat], ...] }
+    if (typeof raw === 'object' && raw !== null) {
+      const geo = raw as { type?: string; coordinates?: number[][] };
+      if (geo.type === 'LineString' && Array.isArray(geo.coordinates)) {
+        return geo.coordinates.map(([lng, lat]) => ({ longitude: lng, latitude: lat }));
+      }
+    }
+    // WKT: "LINESTRING(lng lat, lng lat, ...)"
+    if (typeof raw === 'string' && raw.startsWith('LINESTRING')) {
+      const inner = raw.replace(/LINESTRING\s*\(/, '').replace(')', '');
+      return inner.split(',').map((pair) => {
+        const [lng, lat] = pair.trim().split(/\s+/).map(Number);
+        return { longitude: lng, latitude: lat };
+      });
+    }
+  } catch {
+    // fall through to empty
+  }
+  return [];
+}
+
+function mapCourse(raw: CourseFindResponse): Course {
+  return {
+    id: raw.id,
+    name: raw.name ?? '',
+    shape: raw.shape ?? '',
+    region: raw.region ?? '',
+    district: '',
+    distance: raw.distance ?? 0,
+    difficulty: 0,
+    isOfficial: false,
+    likes: raw.likes ?? 0,
+    shares: 0,
+    runCount: raw.runCount ?? 0,
+    description: '',
+    gradeByOfficial: 0,
+    gradeByUser: raw.gradeByUser ?? 0,
+    nearbyDistanceKm: 0,
+    minLikesForRecommend: 50,
+    cautions: [],
+    coverColor: '#F2F2F7',
+    routeCoordinates: parseGpsData(raw.gpsData),
+  };
+}
+
+export interface CourseListParams {
+  region?: string;
+  shape?: string;
+  name?: string;
+  difficulty?: number;
+  distance?: number;
+  sort?: 'likes' | 'distance' | 'runCount' | 'latest';
+  page?: number;
+  size?: number;
 }
 
 export async function fetchCourses(params?: CourseListParams): Promise<Course[]> {
-  // TODO: replace with real API call
-  // const { data } = await client.get<Course[]>('/courses', { params });
-  // return data;
-
-  void params;
-  return mockCourses;
+  const { data } = await client.get<PagedResponse<CourseFindResponse>>('/api/courses', { params });
+  return (data.content ?? []).map(mapCourse);
 }
 
-export async function getCourseById(id: number): Promise<Course | undefined> {
-  // TODO: replace with real API call
-  // const { data } = await client.get<Course>(`/courses/${id}`);
-  // return data;
-
-  return getMockCourseById(id);
-}
-
-export async function createCourse(req: CourseCreateRequest): Promise<Course> {
-  // TODO: replace with real API call
-  // const { data } = await client.post<Course>('/courses', req);
-  // return data;
-
-  const newCourse: Course = {
-    ...req,
-    id: Date.now(),
-    isOfficial: false,
-    likes: 0,
-    shares: 0,
-    runCount: 1,
-    gradeByOfficial: 0,
-    gradeByUser: 0,
-    nearbyDistanceKm: 0,
-    minLikesForRecommend: 50,
-    coverColor: '#F2F2F7',
-    routeCoordinates: [],
+export async function getCourseDetail(id: number): Promise<CourseDetailData> {
+  const { data } = await client.get<CourseDetailResponse>(`/api/courses/${id}`);
+  return {
+    distance: data.distance,
+    difficulty: data.difficulty,
+    description: data.description ?? '',
+    gradeByOfficial: data.gradeByOfficial ?? 0,
+    gradeByUser: data.gradeByUser ?? 0,
+    routeCoordinates: parseGpsData(data.gpsData),
   };
-  mockCourses.push(newCourse);
-  return newCourse;
 }
 
-export async function createReview(courseId: number, req: ReviewRequest): Promise<void> {
-  // TODO: replace with real API call
-  // await client.post(`/api/courses/${courseId}/review`, req);
-  const course = getMockCourseById(courseId);
-  if (course) course.gradeByUser = req.grade;
+export async function createCourse(req: {
+  recordId: number;
+  name: string;
+  shape: string;
+  description: string;
+  difficulty: number;
+}): Promise<void> {
+  const userId = await getStoredUserId();
+  await client.post('/api/courses', {
+    userId,
+    recordId: req.recordId,
+    name: req.name,
+    shape: req.shape,
+    description: req.description,
+    difficulty: req.difficulty,
+  });
 }
 
-export async function updateReview(courseId: number, req: ReviewRequest): Promise<void> {
-  // TODO: replace with real API call
-  // await client.patch(`/api/courses/${courseId}/review`, req);
-  const course = getMockCourseById(courseId);
-  if (course) course.gradeByUser = req.grade;
-}
-
-export async function deleteReview(courseId: number): Promise<void> {
-  // TODO: replace with real API call
-  // await client.delete(`/api/courses/${courseId}/review`);
-  const course = getMockCourseById(courseId);
-  if (course) course.gradeByUser = 0;
-}
-
-export async function reportCourse(courseId: number, reason: string): Promise<void> {
-  // TODO: replace with real API call
-  // await client.post(`/courses/${courseId}/report`, { reason });
-  void courseId;
-  void reason;
+export async function deleteCourse(courseId: number): Promise<void> {
+  await client.delete(`/api/courses/${courseId}`);
 }
 
 export async function likeCourse(courseId: number): Promise<void> {
-  // TODO: replace with real API call
-  // await client.post(`/courses/${courseId}/like`);
-  const course = getMockCourseById(courseId);
-  if (course) course.likes += 1;
+  const userId = await getStoredUserId();
+  await client.post('/api/course-likes', {
+    userId,
+    courseId,
+    likedDate: new Date().toISOString().split('T')[0],
+  });
+}
+
+export async function unlikeCourse(courseId: number): Promise<void> {
+  const userId = await getStoredUserId();
+  await client.delete('/api/course-likes', {
+    data: { userId, courseId, likedDate: new Date().toISOString().split('T')[0] },
+  });
+}
+
+export async function getReviews(courseId: number, page = 0, size = 10): Promise<CourseReview[]> {
+  const { data } = await client.get<PagedResponse<CourseReview>>(`/api/course-reviews/${courseId}`, {
+    params: { page, size },
+  });
+  return data.content ?? [];
+}
+
+export async function createReview(courseId: number, req: { grade: number; content?: string }): Promise<void> {
+  const userId = await getStoredUserId();
+  await client.post('/api/course-reviews', {
+    userId,
+    courseId,
+    grade: req.grade,
+    content: req.content ?? '',
+  });
+}
+
+export async function updateReview(reviewId: number, req: { grade: number; content?: string }): Promise<void> {
+  const userId = await getStoredUserId();
+  await client.patch(`/api/course-reviews/${reviewId}`, {
+    userId,
+    grade: req.grade,
+    content: req.content ?? '',
+  });
+}
+
+export async function deleteReview(reviewId: number): Promise<void> {
+  const userId = await getStoredUserId();
+  await client.delete(`/api/course-reviews/${reviewId}`, { params: { userId } });
+}
+
+export async function reportCourse(courseId: number, reason: string): Promise<void> {
+  void courseId;
+  void reason;
 }
