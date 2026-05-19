@@ -91,6 +91,9 @@ public class RoomService {
                 .orElseThrow(() -> new CustomException(ErrorCode.ROOM_NOT_FOUND));
         User user = userRepository.findByEmail(email)
                 .orElseThrow(() -> new CustomException(ErrorCode.USER_NOT_FOUND));
+        if (room.getJoinType() != JoinType.PASSWORD) {
+            throw new CustomException(ErrorCode.ROOM_JOIN_TYPE_MISMATCH);
+        }
         if (roomMemberRepository.existsByRoomIdAndUserId(roomId, user.getUserId())) {
             throw new CustomException(ErrorCode.ALREADY_IN_ROOM);
         }
@@ -113,7 +116,7 @@ public class RoomService {
             throw new CustomException(ErrorCode.ALREADY_IN_ROOM);
         }
         if (joinRequestRepository.existsByRoomIdAndUserId(roomId, user.getUserId())) {
-            throw new CustomException(ErrorCode.ALREADY_IN_ROOM);
+            throw new CustomException(ErrorCode.JOIN_REQUEST_ALREADY_EXISTS);
         }
         joinRequestRepository.save(JoinRequest.builder()
                 .roomId(roomId)
