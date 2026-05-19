@@ -1,6 +1,6 @@
-package com.shaperun.domain.crew.service;
+package com.shaperun.domain.room.service;
 
-import com.shaperun.domain.crew.repository.CrewRepository;
+import com.shaperun.domain.room.repository.RoomRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -8,7 +8,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
-public class CrewService {
+public class RoomService {
 
-    private final CrewRepository crewRepository;
+    private final RoomRepository roomRepository;
 }
