@@ -1,42 +1,104 @@
-import type { ComponentProps } from 'react';
-import { Alert, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
-import { mockUserProfile } from '../data/mockData';
+import { useState } from 'react';
+import { Alert, Image, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
+import { mockCourses, mockUserProfile } from '../data/mockData';
 import { colors } from '../theme';
-import { formatDistance } from '../lib/format';
+import { formatDistance, formatDuration, formatPaceSeconds } from '../lib/format';
 import { useToast } from '../components/Toast';
+import type { RunRecord } from '../types';
 import type { MyPageStackScreenProps } from '../navigation/types';
 
 type Props = MyPageStackScreenProps<'MyPageHome'>;
-type IoniconName = ComponentProps<typeof Ionicons>['name'];
 
-interface MenuItem {
-  label: string;
-  value: string;
-  icon: IoniconName | 'shoe-print';
-  onPress?: () => void;
-  danger?: boolean;
+const LEVELS = [
+  { key: 'BEGINNER',     label: '입문 러너',  color: '#34C759', min: 0,    max: 100  },
+  { key: 'INTERMEDIATE', label: '중급 러너',  color: '#007AFF', min: 100,  max: 500  },
+  { key: 'ADVANCED',     label: '고급 러너',  color: '#FF9500', min: 500,  max: 1000 },
+  { key: 'ELITE',        label: '엘리트',     color: '#FF3B30', min: 1000, max: Infinity },
+];
+
+function getKmLevel(totalKm: number) {
+  const idx = LEVELS.findIndex((l, i) => !LEVELS[i + 1] || totalKm < LEVELS[i + 1].min);
+  const level = LEVELS[Math.max(0, idx)];
+  const next = LEVELS[idx + 1] ?? null;
+  const progress = next ? Math.min((totalKm - level.min) / (next.min - level.min), 1) : 1;
+  const remaining = next ? Math.max(next.min - totalKm, 0) : 0;
+  return { ...level, next, progress, remaining };
 }
 
-const levelLabel = (level?: string) => {
-  const map: Record<string, string> = { BEGINNER: '입문 러너', INTERMEDIATE: '중급 러너', ADVANCED: '고급 러너', ELITE: '엘리트' };
-  return level ? (map[level] ?? level) : '레벨 미측정';
-};
+function formatRecordDate(startTime: string) {
+  const [, month, day] = (startTime.split('T')[0] ?? '').split('-');
+  return `${Number(month)}월 ${Number(day)}일`;
+}
+
+function getRecordCourse(record: RunRecord) {
+  return record.courseId ? mockCourses.find((course) => course.id === record.courseId) : undefined;
+}
+
+function getRunType(record: RunRecord) {
+  const course = getRecordCourse(record);
+  if (course) return `${course.shape}런`;
+  return record.courseName ?? '자유 런';
+}
 
 export default function MyPageScreen({ navigation }: Props) {
+  const insets = useSafeAreaInsets();
   const { showToast } = useToast();
 
-  const menuItems: MenuItem[] = [
-    { label: '러너 등급', value: levelLabel(mockUserProfile.level), icon: 'sparkles-outline', onPress: () => navigation.navigate('LevelTest') },
-    { label: '러닝 테스트', value: mockUserProfile.levelTested ? '완료됨' : '테스트 하기', icon: 'timer-outline', onPress: () => navigation.navigate('LevelTest') },
-    { label: '신발 모아보기', value: `${mockUserProfile.shoes.length}개`, icon: 'shoe-print', onPress: () => navigation.navigate('Shoes') },
-    { label: '기록 모아보기', value: `${mockUserProfile.records.length}개`, icon: 'documents-outline', onPress: () => navigation.navigate('LevelTest') },
-    { label: '코스 수정, 삭제하기', value: '관리하기', icon: 'create-outline', onPress: () => showToast('준비 중인 기능이에요.', 'info') },
-    { label: '관리자 문의', value: '문의하기', icon: 'help-circle-outline', onPress: () => showToast('문의 기능은 준비 중이에요.', 'info') },
+  const [name, setName] = useState(mockUserProfile.name);
+  const [editModal, setEditModal] = useState(false);
+  const [editName, setEditName] = useState(mockUserProfile.name);
+  const [recordModalVisible, setRecordModalVisible] = useState(false);
+
+  const kmLevel = getKmLevel(mockUserProfile.totalDistance);
+  const sortedRecords = [...mockUserProfile.records]
+    .sort((a, b) => b.startTime.localeCompare(a.startTime));
+
+  function saveEditName() {
+    if (!editName.trim()) { showToast('이름을 입력해주세요.', 'error'); return; }
+    // 실제 앱에서는 API 호출
+    mockUserProfile.name = editName.trim();
+    setName(editName.trim());
+    setEditModal(false);
+    showToast('프로필이 업데이트됐어요.');
+  }
+
+  const menuItems = [
+    {
+      label: '러닝 테스트',
+      value: mockUserProfile.levelTested ? '완료됨' : '테스트 하기',
+      icon: 'timer-outline' as const,
+      onPress: () => navigation.navigate('LevelTest'),
+    },
+    {
+      label: '신발 모아보기',
+      value: `${mockUserProfile.shoes.length}개`,
+      icon: 'footsteps-outline' as const,
+      onPress: () => navigation.navigate('Shoes'),
+    },
+    {
+      label: '기록 모아보기',
+      value: `${mockUserProfile.records.length}개`,
+      icon: 'documents-outline' as const,
+      onPress: () => setRecordModalVisible(true),
+    },
+    {
+      label: '코스 수정/삭제',
+      value: '관리하기',
+      icon: 'create-outline' as const,
+      onPress: () => navigation.getParent()?.navigate('Course' as never),
+    },
+    {
+      label: '관리자 문의',
+      value: '이메일 문의',
+      icon: 'mail-outline' as const,
+      onPress: () => Linking.openURL('mailto:support@shaperun.app'),
+    },
     {
       label: '탈퇴',
       value: '계정 삭제',
-      icon: 'trash-outline',
+      icon: 'trash-outline' as const,
       danger: true,
       onPress: () =>
         Alert.alert('탈퇴 확인', '정말 탈퇴하시겠어요? 모든 기록이 삭제됩니다.', [
@@ -47,95 +109,274 @@ export default function MyPageScreen({ navigation }: Props) {
   ];
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-      <View>
-        <Text style={styles.eyebrow}>Shape Run</Text>
-        <Text style={styles.title}>내 러닝</Text>
-      </View>
-
-      <View style={styles.profilePanel}>
-        <View style={styles.profileRow}>
-          <View style={styles.avatar}>
-            <Text style={styles.avatarText}>{mockUserProfile.name.charAt(0)}</Text>
-          </View>
-          <View style={styles.profileText}>
-            <Text style={styles.profileLabel}>프로필</Text>
-            <Text numberOfLines={1} style={styles.profileName}>{mockUserProfile.name}</Text>
-            <Text numberOfLines={1} style={styles.profileMeta}>
-              누적 {formatDistance(mockUserProfile.totalDistance)}km · 평균 페이스 {mockUserProfile.averagePace.toFixed(2)}
-            </Text>
-          </View>
-          <View style={styles.levelPill}>
-            <Text style={styles.levelPillText}>{levelLabel(mockUserProfile.level)}</Text>
-          </View>
+    <>
+      <ScrollView
+        style={styles.container}
+        contentContainerStyle={[styles.content, { paddingTop: insets.top + 16 }]}
+        showsVerticalScrollIndicator={false}
+      >
+        {/* Top bar */}
+        <View style={styles.topBar}>
+          <TouchableOpacity activeOpacity={0.7} onPress={() => showToast('설정은 준비 중이에요.', 'info')}>
+            <Ionicons name="settings-outline" size={22} color={colors.text} />
+          </TouchableOpacity>
         </View>
 
-        <View style={styles.summaryRow}>
-          <View style={styles.summaryCard}>
-            <Text style={styles.summaryLabel}>누적 거리</Text>
-            <Text style={styles.summaryValue}>{formatDistance(mockUserProfile.totalDistance)}km</Text>
+        {/* Profile */}
+        <View style={styles.profileSection}>
+          <View style={styles.profileRow}>
+            <View style={styles.avatar}>
+              <Text style={styles.avatarText}>{name.charAt(0)}</Text>
+            </View>
+            <View style={styles.statsRow}>
+              <View style={styles.statCell}>
+                <Text style={styles.statValue}>{formatDistance(mockUserProfile.totalDistance)}</Text>
+                <Text style={styles.statLabel}>km</Text>
+              </View>
+              <View style={styles.statCell}>
+                <Text style={styles.statValue}>{mockUserProfile.records.length}</Text>
+                <Text style={styles.statLabel}>기록</Text>
+              </View>
+              <View style={styles.statCell}>
+                <Text style={styles.statValue}>{mockUserProfile.shoes.length}</Text>
+                <Text style={styles.statLabel}>신발</Text>
+              </View>
+            </View>
           </View>
-          <View style={styles.summaryCard}>
-            <Text style={styles.summaryLabel}>러닝 횟수</Text>
-            <Text style={styles.summaryValue}>{mockUserProfile.records.length}회</Text>
-          </View>
-          <View style={styles.summaryCard}>
-            <Text style={styles.summaryLabel}>보유 신발</Text>
-            <Text style={styles.summaryValue}>{mockUserProfile.shoes.length}개</Text>
-          </View>
-        </View>
-      </View>
 
-      <View style={styles.menuPanel}>
-        <Text style={styles.sectionTitle}>관리 메뉴</Text>
-        <View style={styles.menuList}>
+          <Text style={styles.profileName}>{name}</Text>
+
+          {/* 등급 + 진행바 */}
+          <View style={styles.levelBox}>
+            <View style={styles.levelRow}>
+              <View style={[styles.levelDot, { backgroundColor: kmLevel.color }]} />
+              <Text style={styles.levelLabel}>{kmLevel.label}</Text>
+              <Text style={styles.levelKm}>{formatDistance(mockUserProfile.totalDistance)}km</Text>
+            </View>
+            <View style={styles.progressTrack}>
+              <View style={[styles.progressFill, { width: `${kmLevel.progress * 100}%`, backgroundColor: kmLevel.color }]} />
+            </View>
+            {kmLevel.next ? (
+              <Text style={styles.levelNext}>{kmLevel.next.label}까지 {Math.ceil(kmLevel.remaining)}km 남았어요</Text>
+            ) : (
+              <Text style={styles.levelNext}>최고 등급 달성!</Text>
+            )}
+          </View>
+
+          <TouchableOpacity style={styles.editBtn} activeOpacity={0.8} onPress={() => { setEditName(name); setEditModal(true); }}>
+            <Text style={styles.editBtnText}>프로필 편집</Text>
+          </TouchableOpacity>
+        </View>
+
+        <View style={styles.divider} />
+
+        {/* Menu */}
+        <View style={styles.menuPanel}>
           {menuItems.map((item) => (
-            <TouchableOpacity key={item.label} style={styles.menuItem} activeOpacity={0.75} onPress={item.onPress}>
-              <View style={styles.menuIconWrap}>
-                {item.icon === 'shoe-print' ? (
-                  <MaterialCommunityIcons name="shoe-print" size={18} color={item.danger ? colors.danger : colors.text} />
-                ) : (
-                  <Ionicons name={item.icon as IoniconName} size={18} color={item.danger ? colors.danger : colors.text} />
-                )}
+            <TouchableOpacity
+              key={item.label}
+              style={styles.menuItem}
+              activeOpacity={0.75}
+              onPress={item.onPress}
+            >
+              <View style={styles.menuLeft}>
+                <Ionicons name={item.icon} size={18} color={item.danger ? colors.danger : colors.text} />
+                <Text style={[styles.menuTitle, item.danger && styles.menuTitleDanger]}>{item.label}</Text>
               </View>
-              <View style={styles.menuText}>
-                <Text numberOfLines={1} style={[styles.menuTitle, item.danger && { color: colors.danger }]}>{item.label}</Text>
-                <Text numberOfLines={1} style={styles.menuValue}>{item.value}</Text>
+              <View style={styles.menuRight}>
+                <Text style={[styles.menuValue, item.danger && styles.menuTitleDanger]}>{item.value}</Text>
+                <Ionicons name="chevron-forward" size={16} color={colors.line} />
               </View>
-              <Ionicons name="chevron-forward" size={18} color={colors.line} />
             </TouchableOpacity>
           ))}
         </View>
+      </ScrollView>
+
+      <RecordArchiveModal
+        visible={recordModalVisible}
+        records={sortedRecords}
+        totalCount={mockUserProfile.records.length}
+        onClose={() => setRecordModalVisible(false)}
+      />
+
+      {/* 프로필 편집 모달 */}
+      <Modal visible={editModal} transparent animationType="fade" onRequestClose={() => setEditModal(false)}>
+        <Pressable style={styles.modalBackdrop} onPress={() => setEditModal(false)} />
+        <View style={styles.editSheet}>
+          <Text style={styles.editSheetTitle}>프로필 편집</Text>
+          <Text style={styles.editSheetLabel}>이름</Text>
+          <TextInput
+            style={styles.editInput}
+            value={editName}
+            onChangeText={setEditName}
+            placeholder="이름을 입력하세요"
+            placeholderTextColor={colors.subtext}
+            maxLength={20}
+            autoFocus
+          />
+          <View style={styles.editBtnRow}>
+            <TouchableOpacity style={styles.editCancelBtn} onPress={() => setEditModal(false)}>
+              <Text style={styles.editCancelBtnText}>취소</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.editSaveBtn} onPress={saveEditName}>
+              <Text style={styles.editSaveBtnText}>저장</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+    </>
+  );
+}
+
+function RecordArchiveModal({
+  visible,
+  records,
+  totalCount,
+  onClose,
+}: {
+  visible: boolean;
+  records: RunRecord[];
+  totalCount: number;
+  onClose: () => void;
+}) {
+  const insets = useSafeAreaInsets();
+
+  return (
+    <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
+      <View style={[styles.recordModal, { paddingTop: insets.top + 14 }]}>
+        <View style={styles.recordModalTop}>
+          <TouchableOpacity style={styles.recordBackButton} activeOpacity={0.72} onPress={onClose}>
+            <Ionicons name="chevron-back" size={25} color={colors.text} />
+          </TouchableOpacity>
+          <View>
+            <Text style={styles.recordModalTitle}>기록 모아보기</Text>
+            <Text style={styles.recordModalSub}>전체 기록 {totalCount}개</Text>
+          </View>
+        </View>
+
+        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.recordResults}>
+          {records.map((record) => (
+            <RecordResultItem key={record.id} record={record} />
+          ))}
+        </ScrollView>
       </View>
-    </ScrollView>
+    </Modal>
+  );
+}
+
+function RecordResultItem({ record }: { record: RunRecord }) {
+  const course = getRecordCourse(record);
+
+  return (
+    <View style={styles.recordResultRow}>
+      {course ? (
+        <Image source={{ uri: course.coverImageUrl }} resizeMode="cover" style={styles.recordResultImage} />
+      ) : (
+        <View style={styles.recordResultFallback}>
+          <Ionicons name="walk-outline" size={24} color={colors.subtext} />
+        </View>
+      )}
+
+      <View style={styles.recordResultText}>
+        <Text style={styles.recordResultDate}>{formatRecordDate(record.startTime)} {record.startTime.split('T')[1]?.slice(0, 5)}</Text>
+        <Text style={styles.recordResultName} numberOfLines={1}>{record.courseName ?? '자유 달리기'}</Text>
+        <Text style={styles.recordResultMeta} numberOfLines={1}>
+          {getRunType(record)} · {record.district ?? '위치 미지정'} · {formatDuration(record.elapsedTime)}
+        </Text>
+        <View style={styles.recordResultMetrics}>
+          <View style={styles.recordMetricPill}>
+            <Ionicons name="walk-outline" size={12} color={colors.subtext} />
+            <Text style={styles.recordMetricText}>{formatDistance(record.distance)}km</Text>
+          </View>
+          <View style={styles.recordMetricPill}>
+            <Ionicons name="speedometer-outline" size={12} color={colors.subtext} />
+            <Text style={styles.recordMetricText}>{formatPaceSeconds(record.averagePace)}/km</Text>
+          </View>
+        </View>
+      </View>
+
+      <Ionicons name="chevron-forward" size={18} color="#C7CCD1" />
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.background },
-  content: { paddingHorizontal: 20, paddingTop: 18, paddingBottom: 24, gap: 18 },
-  eyebrow: { fontSize: 13, color: colors.subtext, fontWeight: '500' },
-  title: { marginTop: 4, fontSize: 28, fontWeight: '700', color: colors.text },
-  profilePanel: { gap: 16 },
-  profileRow: { flexDirection: 'row', alignItems: 'center', gap: 14 },
-  avatar: { width: 56, height: 56, borderRadius: 22, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' },
-  avatarText: { fontSize: 22, fontWeight: '800', color: colors.card },
-  profileText: { flex: 1, minWidth: 0 },
-  profileLabel: { fontSize: 12, color: colors.subtext, fontWeight: '500' },
-  profileName: { marginTop: 4, fontSize: 22, fontWeight: '700', color: colors.text },
-  profileMeta: { marginTop: 4, fontSize: 13, color: colors.subtext },
-  levelPill: { flexShrink: 0, borderRadius: 999, backgroundColor: colors.mutedCard, paddingHorizontal: 12, paddingVertical: 8, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line },
-  levelPillText: { fontSize: 12, fontWeight: '600', color: colors.text },
-  summaryRow: { flexDirection: 'row', gap: 10 },
-  summaryCard: { flex: 1, borderRadius: 14, backgroundColor: colors.card, padding: 12, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line },
-  summaryLabel: { fontSize: 11, color: colors.subtext, fontWeight: '500' },
-  summaryValue: { marginTop: 8, fontSize: 16, fontWeight: '600', color: colors.text },
-  sectionTitle: { fontSize: 17, fontWeight: '700', color: colors.text },
-  menuPanel: { gap: 14 },
-  menuList: { gap: 0 },
-  menuItem: { flexDirection: 'row', alignItems: 'center', gap: 12, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line, paddingVertical: 14 },
-  menuIconWrap: { width: 36, height: 36, borderRadius: 12, backgroundColor: colors.mutedCard, alignItems: 'center', justifyContent: 'center' },
-  menuText: { flex: 1, minWidth: 0 },
-  menuTitle: { fontSize: 15, fontWeight: '600', color: colors.text },
-  menuValue: { marginTop: 3, fontSize: 13, color: colors.subtext },
+  container: { flex: 1, backgroundColor: colors.card },
+  content: { paddingBottom: 48 },
+
+  topBar: { flexDirection: 'row', justifyContent: 'flex-end', paddingHorizontal: 20, paddingBottom: 8 },
+
+  profileSection: { paddingHorizontal: 20, paddingBottom: 28 },
+  profileRow: { flexDirection: 'row', alignItems: 'center', gap: 20, marginBottom: 16 },
+  avatar: { width: 76, height: 76, borderRadius: 38, backgroundColor: colors.mutedCard, alignItems: 'center', justifyContent: 'center' },
+  avatarText: { fontSize: 28, fontWeight: '700', color: colors.text },
+  statsRow: { flex: 1, flexDirection: 'row' },
+  statCell: { flex: 1, alignItems: 'center', gap: 6 },
+  statValue: { fontSize: 20, fontWeight: '700', color: colors.text },
+  statLabel: { fontSize: 12, color: colors.subtext, fontWeight: '500' },
+
+  profileName: { fontSize: 20, fontWeight: '700', color: colors.text, marginBottom: 14 },
+
+  levelBox: { backgroundColor: colors.mutedCard, borderRadius: 16, padding: 14, gap: 8, marginBottom: 18 },
+  levelRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  levelDot: { width: 10, height: 10, borderRadius: 5 },
+  levelLabel: { fontSize: 14, fontWeight: '700', color: colors.text, flex: 1 },
+  levelKm: { fontSize: 13, fontWeight: '600', color: colors.subtext },
+  progressTrack: { height: 6, borderRadius: 999, backgroundColor: colors.line, overflow: 'hidden' },
+  progressFill: { height: 6, borderRadius: 999 },
+  levelNext: { fontSize: 12, color: colors.subtext },
+
+  editBtn: { height: 46, borderRadius: 12, borderWidth: 1, borderColor: colors.text, alignItems: 'center', justifyContent: 'center' },
+  editBtnText: { fontSize: 15, fontWeight: '600', color: colors.text },
+
+  divider: { height: StyleSheet.hairlineWidth, backgroundColor: colors.line, marginHorizontal: 20, marginBottom: 8 },
+
+  menuPanel: { paddingHorizontal: 20 },
+  menuItem: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line, paddingVertical: 18 },
+  menuLeft: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  menuTitle: { fontSize: 15, fontWeight: '500', color: colors.text },
+  menuTitleDanger: { color: colors.danger },
+  menuRight: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  menuValue: { fontSize: 14, color: colors.subtext, fontWeight: '500' },
+
+  recordModal: { flex: 1, backgroundColor: colors.card, paddingHorizontal: 20 },
+  recordModalTop: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 18 },
+  recordBackButton: { width: 34, height: 44, alignItems: 'flex-start', justifyContent: 'center' },
+  recordModalTitle: { fontSize: 21, lineHeight: 28, fontWeight: '900', color: colors.text },
+  recordModalSub: { marginTop: 2, fontSize: 12, lineHeight: 17, fontWeight: '700', color: colors.subtext },
+  recordResults: { paddingBottom: 36, gap: 12 },
+  recordResultRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    borderWidth: 1,
+    borderColor: colors.line,
+    borderRadius: 16,
+    padding: 10,
+    backgroundColor: colors.card,
+  },
+  recordResultImage: { width: 68, height: 68, borderRadius: 12, backgroundColor: colors.mutedCard },
+  recordResultFallback: { width: 68, height: 68, borderRadius: 12, backgroundColor: colors.mutedCard, alignItems: 'center', justifyContent: 'center' },
+  recordResultText: { flex: 1, gap: 3 },
+  recordResultDate: { fontSize: 11, lineHeight: 15, fontWeight: '800', color: '#A7ADB4' },
+  recordResultName: { fontSize: 15, lineHeight: 20, fontWeight: '900', color: colors.text },
+  recordResultMeta: { fontSize: 12, lineHeight: 17, fontWeight: '700', color: colors.subtext },
+  recordResultMetrics: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 4 },
+  recordMetricPill: { flexDirection: 'row', alignItems: 'center', gap: 4, borderRadius: 999, backgroundColor: colors.mutedCard, paddingHorizontal: 8, paddingVertical: 5 },
+  recordMetricText: { fontSize: 11, lineHeight: 15, fontWeight: '800', color: colors.subtext },
+
+  modalBackdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.45)' },
+  editSheet: {
+    position: 'absolute', left: 24, right: 24,
+    top: '35%',
+    backgroundColor: colors.card, borderRadius: 20, padding: 24, gap: 12,
+  },
+  editSheetTitle: { fontSize: 18, fontWeight: '800', color: colors.text },
+  editSheetLabel: { fontSize: 13, fontWeight: '600', color: colors.subtext },
+  editInput: { backgroundColor: colors.mutedCard, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 13, fontSize: 15, color: colors.text },
+  editBtnRow: { flexDirection: 'row', gap: 10, marginTop: 4 },
+  editCancelBtn: { flex: 1, borderRadius: 12, borderWidth: 1, borderColor: colors.line, paddingVertical: 13, alignItems: 'center' },
+  editCancelBtnText: { fontSize: 15, fontWeight: '600', color: colors.subtext },
+  editSaveBtn: { flex: 1, borderRadius: 12, backgroundColor: colors.primary, paddingVertical: 13, alignItems: 'center' },
+  editSaveBtnText: { fontSize: 15, fontWeight: '700', color: colors.card },
 });
