@@ -17,54 +17,74 @@ import java.util.Optional;
 public interface RecordRepository extends JpaRepository<Record, Long> {
 
     //date와 일치하는 러닝 기록 List형태로 return, :는 sql 인젝션을 막기 위해 사용
+    //러닝 목록
     @Query(value = """
             SELECT
-                id, name, gps_data, start_time, distance, average_pace, elapsed_time
+                record_id AS id, name,
+                gps_data AS gpsData,
+                start_time AS startTime, distance,
+                average_pace AS averagePace,
+                elapsed_time AS elapsedTime,
+                region
             FROM records
             WHERE user_id = :userId
               AND start_time >= :startDate
               AND start_time <= :endDate
+            ORDER BY record_id DESC
             """,
             countQuery = "SELECT count(*) FROM records WHERE user_id = :userId AND" +
                 " start_time >= :startDate AND start_time <= :endDate",
             nativeQuery = true)
     Page<BriefRecordProjection> findRecordsByDate(
-            @Param("userId") String id,
+            @Param("userId") Long userId,
             @Param("startDate") LocalDateTime startDate,
             @Param("endDate") LocalDateTime endDate,
             Pageable pageable
     );
 
     //userId와 일치하는 user의 러닝 기록 List 형태로 return
-    @Query(value = "SELECT * FROM records WHERE user_id = :userId",
+    @Query(value = """
+            SELECT
+                record_id AS id,
+                name AS name,
+                start_time AS startTime,
+                distance AS distance,
+                average_pace AS averagePace
+            FROM records
+            WHERE user_id = :userId
+            ORDER BY start_time DESC
+            """,
             countQuery = "SELECT count(*) FROM records WHERE user_id = :userId",
             nativeQuery = true)
-    Page<BriefRecordProjection> findRecordsByUserId(@Param("userId") String userId, Pageable pageable);
+    Page<BriefRecordProjection> findRecordsByUserId(@Param("userId") Long userId, Pageable pageable);
 
+    //기록 삽입
     @Modifying
     @Query(value = "INSERT INTO records (user_id, course_id, crew_id, name," +
-        " start_time, average_pace, average_heart_rate, distance, cadence," +
-        " elapsed_time, altitude_change, running_shoes, calories, memo, gps_data) " +
+        " start_time, average_pace, average_heart_rate, distance," +
+        " elapsed_time, running_shoes, calories, memo, start_point, gps_data, region, segment_paces) " +
             "VALUES (:userId, :courseId, :crewId, :name, :startTime, " +
-        ":averagePace, :averageHeartRate, :distance, :cadence, :elapsedTime," +
-        " :altitudeChange, :runningShoes, :calories, :memo, ST_GeomFromText(:gpsData, 4326))",
+        ":averagePace, :averageHeartRate, :distance, :elapsedTime," +
+        ":runningShoes, :calories, :memo, ST_SetSRID(ST_MakePoint(:longitude, :latitude), 4326), :gpsData, :region, :segmentPaces)",
             nativeQuery = true)
     Integer insertRecord(
-            @Param("userId") String userId,
-            @Param("courseId") Long courseId, // 없으면 null
-            @Param("crewId") Long crewId,     // 없으면 null
-            @Param("name") String name,
-            @Param("startTime") LocalDateTime startTime,
-            @Param("averagePace") Integer averagePace, //초 단위 저장
-            @Param("averageHeartRate") Integer averageHeartRate,
-            @Param("distance") Double distance,
-            @Param("cadence") Integer cadence,
-            @Param("elapsedTime") Integer elapsedTime,
-            @Param("altitudeChange") Double altitudeChange,
-            @Param("runningShoes") String runningShoes,
-            @Param("calories") Integer calories,
-            @Param("memo") String memo,
-            @Param("gpsData") String gpsData // GPS는 문자열(WKT)로 받아서 DB 함수로 변환!
+        @Param("userId") Long userId,
+        @Param("courseId") Long courseId, // 없으면 null
+        @Param("crewId") Long crewId,     // 없으면 null
+        @Param("name") String name,
+        @Param("startTime") LocalDateTime startTime,
+        @Param("averagePace") Integer averagePace, //초 단위 저장
+        @Param("averageHeartRate") Integer averageHeartRate,
+        @Param("distance") Double distance,
+        @Param("elapsedTime") Integer elapsedTime,
+        @Param("runningShoes") String runningShoes,
+        @Param("calories") Integer calories,
+        @Param("memo") String memo,
+        @Param("longitude") Double longitude,
+        @Param("latitude") Double latitude,
+        @Param("gpsData") String gpsData,
+        @Param("region") String region,
+        @Param("segmentPaces") String segmentPaces
     );
 
     //기록 삭제
@@ -76,10 +96,12 @@ public interface RecordRepository extends JpaRepository<Record, Long> {
     );
 
     //기록 상세 조회
-    @Query(value="SELECT * FROM records WHERE record_id= :id",
-            nativeQuery = true)
-    Optional<Record> findRecordDetail(
-        @Param("id") Long id
-    );
+    @Query(value = """
+        SELECT *
+        FROM records
+        WHERE record_id = :id
+        """,
+        nativeQuery = true)
+    Optional<Record> findRecordDetail(@Param("id") Long id);
 }
 

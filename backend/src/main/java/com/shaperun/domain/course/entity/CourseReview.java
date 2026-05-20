@@ -38,17 +38,18 @@ public class CourseReview {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
+    @Column(name = "review_id")
     private Long id;
 
-    @Column(name = "user_id")
-    private String userId;
+    @Column(name = "user_id", nullable = false)
+    private Long userId;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "course_id", nullable = false)
     private Course course;
 
-    @Column(nullable = false)
-    private Integer grade;
+    @Column(name = "grade_by_user", nullable = false)
+    private Integer gradeByUser;
 
     @Column(length = 1000)
     private String content;
@@ -56,14 +57,11 @@ public class CourseReview {
     @Column(name = "reviewed_date", nullable = false, columnDefinition = "DATE DEFAULT CURRENT_DATE")
     private LocalDate reviewedDate;
 
-    @ManyToOne(fetch = FetchType.LAZY)
-    private Course courses;
-
     public void updateReview(
             Integer grade,
             String content
     ) {
-        this.grade = grade;
+        this.gradeByUser = grade;
         this.content = content;
     }
 }

@@ -9,8 +9,8 @@ import jakarta.validation.constraints.Size;
 
 public record CourseReviewRequest(
 
-        @NotBlank
-        String userId,
+        @NotNull
+        Long userId,
 
         @NotNull
         Long courseId,
@@ -18,9 +18,8 @@ public record CourseReviewRequest(
         @NotNull
         @Min(1)
         @Max(5)
-        Integer grade,
+        Integer gradeByUser,
 
-        @NotBlank
         @Size(max = 1000)
         String content
 ) {

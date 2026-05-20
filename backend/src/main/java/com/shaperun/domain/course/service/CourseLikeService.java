@@ -16,59 +16,33 @@ public class CourseLikeService {
     private final CourseRepository courseRepository;
     private final CourseLikeRepository courseLikeRepository;
 
-    // 좋아요
     @Transactional
-    public void likeCourse(CourseLikeRequest request) {
-
-        boolean alreadyLiked =
-                courseLikeRepository.existsByUserIdAndCourse_Id(
-                        request.userId(),
-                        request.courseId()
-                );
-
-        if (alreadyLiked) {
-            throw new IllegalArgumentException(
-                    "이미 좋아요를 누른 코스입니다."
-            );
-        }
+    public boolean toggleLike(CourseLikeRequest request) {
 
         Course course = courseRepository.findById(request.courseId())
-                .orElseThrow(() ->
-                        new IllegalArgumentException(
-                                "존재하지 않는 코스입니다. ID: "
-                                        + request.courseId()
-                        )
-                );
+            .orElseThrow(() ->
+                new IllegalArgumentException(
+                    "존재하지 않는 코스입니다. ID: "
+                        + request.courseId()
+                )
+            );
 
-        CourseLike courseLike = CourseLike.builder()
+        return courseLikeRepository.findByUserIdAndCourseId(
+            request.userId(),
+            request.courseId()
+        ).map(courseLike -> {
+            courseLikeRepository.delete(courseLike);
+            course.decreaseLikes();
+            return false;
+        }).orElseGet(() -> {
+            CourseLike courseLike = CourseLike.builder()
                 .userId(request.userId())
                 .course(course)
                 .build();
 
-        courseLikeRepository.save(courseLike);
-
-        course.increaseLikes();
+            courseLikeRepository.save(courseLike);
+            course.increaseLikes();
+            return true;
+        });
     }
-
-    // 좋아요 취소
-    @Transactional
-    public void unlikeCourse(CourseLikeRequest request) {
-
-        CourseLike courseLike =
-                courseLikeRepository.findByUserIdAndCourse_Id(
-                        request.userId(),
-                        request.courseId()
-                ).orElseThrow(() ->
-                        new IllegalArgumentException(
-                                "좋아요를 누르지 않은 코스입니다."
-                        )
-                );
-
-        Course course = courseLike.getCourse();
-
-        courseLikeRepository.delete(courseLike);
-
-        course.decreaseLikes();
-    }
-
 }

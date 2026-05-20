@@ -1,24 +1,25 @@
 package com.shaperun.domain.course.dto.response;
 
-import com.shaperun.domain.course.dto.projection.CourseDetailProjection;
+import com.shaperun.domain.course.entity.Course;
+import com.shaperun.global.common.BriefGpsResponse;
+import com.shaperun.global.common.GpsConverter;
 import lombok.Getter;
-import org.locationtech.jts.geom.LineString;
+
+import java.util.List;
 
 @Getter
 public class CourseDetailResponse {
-    private final LineString gpsData;
+    private final List<BriefGpsResponse> gpsData;
     private final Double distance;
-    private final Integer difficulty;
     private final String description;
     private final Double gradeByOfficial;
     private final Double gradeByUser;
 
-    public CourseDetailResponse(CourseDetailProjection projection) {
-        this.gpsData = projection.getGpsData();
-        this.distance = projection.getDistance();
-        this.difficulty = projection.getDifficulty();
-        this.description = projection.getDescription();
-        this.gradeByOfficial = projection.getGradeByOfficial();
-        this.gradeByUser = projection.getGradeByUser();
+    public CourseDetailResponse(Course course, GpsConverter gpsConverter) {
+        this.gpsData = gpsConverter.convertWktToBriefList(course.getGpsData());
+        this.distance = course.getDistance();
+        this.description = course.getDescription();
+        this.gradeByOfficial = course.getGradeByOfficial();
+        this.gradeByUser = course.getGradeByUser();
     }
 }

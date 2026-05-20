@@ -1,6 +1,5 @@
 package com.shaperun.domain.course.repository;
 
-import com.shaperun.domain.course.dto.projection.CourseDetailProjection;
 import com.shaperun.domain.course.dto.projection.CourseSearchProjection;
 import com.shaperun.domain.course.entity.Course;
 import org.springframework.data.domain.Page;
@@ -18,10 +17,10 @@ public interface CourseRepository extends JpaRepository<Course, Long> {
     @Modifying
     @Query(value = """
         INSERT INTO courses (
-            user_id, record_id, name, shape, description, difficulty, gps_data, distance, region
+            user_id, record_id, name, shape, description, gps_data, distance, region
         )
         SELECT
-            :userId, r.record_id, :name, :shape, :description, :difficulty, r.gps_data, r.distance, r.region
+            :userId, r.record_id, :name, :shape, :description, r.gps_data, r.distance, r.region
         FROM records r
         WHERE r.record_id = :recordId
         """, nativeQuery = true)
@@ -29,8 +28,7 @@ public interface CourseRepository extends JpaRepository<Course, Long> {
             @Param("name") String name,
             @Param("shape") String shape,
             @Param("description") String description,
-            @Param("difficulty") Integer difficulty,
-            @Param("userId") String userId,
+            @Param("userId") Long userId,
             @Param("recordId") Long recordId
     );
 
@@ -45,25 +43,23 @@ public interface CourseRepository extends JpaRepository<Course, Long> {
     //코스 검색
     @Query(value = """
     SELECT
-        id, name, gps_data, shape, region, run_count, distance, likes, grade_by_user
+        course_id AS id, name,
+        gps_data AS gpsData, region, distance, likes
     FROM courses
     WHERE
         (:region IS NULL OR region = :region)
     AND (:shape IS NULL OR shape = :shape)
     AND (:name IS NULL OR name LIKE CONCAT('%', :name, '%'))
-    AND (:difficulty IS NULL OR difficulty = :difficulty)
     AND (:distance IS NULL OR distance <= :distance)
     ORDER BY
-        CASE
-            WHEN :sort = 'likes' THEN likes
-        END DESC,
-        id DESC
+        CASE WHEN :sort = 'likes' THEN likes END DESC,
+        CASE WHEN :sort = 'latest' THEN course_id END DESC,
+        course_id DESC
             """,nativeQuery = true)
     Page<CourseSearchProjection> findCourses(
             @Param("region") String region,
             @Param("shape") String shape,
             @Param("name") String name,
-            @Param("difficulty") Integer difficulty,
             @Param("distance") Double distance,
             @Param("sort") String sort,
             Pageable pageable
@@ -71,12 +67,11 @@ public interface CourseRepository extends JpaRepository<Course, Long> {
 
     //코스 상세 조회
     @Query(value = """
-            SELECT
-                gps_data, distance, difficulty, description, grade_by_official, grade_by_user
+            SELECT *
             FROM courses
-            WHERE id = :courseId
+            WHERE course_id = :courseId
         """, nativeQuery = true)
-    Optional<CourseDetailProjection> findCourseDetail(
+    Optional<Course> findCourseDetail(
             @Param("courseId") Long courseId
     );
 }
