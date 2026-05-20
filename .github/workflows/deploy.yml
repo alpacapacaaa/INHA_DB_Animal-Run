@@ -48,5 +48,4 @@ jobs:
               kill $OLD_PID
               sleep 2
             fi
-            nohup java -jar ~/shaperun-0.0.1-SNAPSHOT.jar > ~/app.log 2>&1 < /dev/null &
-            disown
+            nohup java -jar ~/shaperun-0.0.1-SNAPSHOT.jar > ~/app.log 2>&1 </dev/null &
