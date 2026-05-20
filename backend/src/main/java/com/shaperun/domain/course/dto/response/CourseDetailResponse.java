@@ -1,7 +1,6 @@
 package com.shaperun.domain.course.dto.response;
 
 import com.shaperun.domain.course.dto.projection.CourseDetailProjection;
-import com.shaperun.domain.course.entity.Course;
 import com.shaperun.global.common.BriefGpsResponse;
 import com.shaperun.global.common.GpsConverter;
 import lombok.Getter;

@@ -7,7 +7,6 @@ import com.shaperun.domain.course.dto.request.CourseDetailRequest;
 import com.shaperun.domain.course.dto.request.CourseFindRequest;
 import com.shaperun.domain.course.dto.response.CourseFindResponse;
 import com.shaperun.domain.course.dto.response.CourseDetailResponse;
-import com.shaperun.domain.course.entity.Course;
 import com.shaperun.domain.course.repository.CourseRepository;
 import com.shaperun.global.common.GpsConverter;
 import com.shaperun.global.jwt.UserProvider;
