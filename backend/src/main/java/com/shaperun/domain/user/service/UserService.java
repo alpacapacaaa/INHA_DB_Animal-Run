@@ -1,5 +1,10 @@
 package com.shaperun.domain.user.service;
 
+import com.shaperun.domain.record.dto.BriefRecordResponse;
+import com.shaperun.domain.record.repository.RecordRepository;
+import com.shaperun.domain.shoe.converter.ShoeConverter;
+import com.shaperun.domain.shoe.dto.ShoeResponseDto;
+import com.shaperun.domain.shoe.repository.RunningShoeRepository;
 import com.shaperun.domain.user.converter.UserConverter;
 import com.shaperun.domain.user.dto.UserRequestDto;
 import com.shaperun.domain.user.dto.UserResponseDto;
@@ -8,6 +13,7 @@ import com.shaperun.domain.user.repository.UserRepository;
 import com.shaperun.global.exception.CustomException;
 import com.shaperun.global.exception.ErrorCode;
 import com.shaperun.global.jwt.JwtTokenProvider;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -21,6 +27,8 @@ public class UserService {
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtTokenProvider jwtTokenProvider;
+    private final RunningShoeRepository shoeRepository;
+    private final RecordRepository recordRepository;
 
     @Transactional
     public void signup(UserRequestDto.SignupRequest req) {
@@ -50,7 +58,18 @@ public class UserService {
     public UserResponseDto.ProfileResponse getProfile(String email) {
         User user = userRepository.findByEmail(email)
                 .orElseThrow(() -> new CustomException(ErrorCode.USER_NOT_FOUND));
-        return UserConverter.toProfileResponse(user);
+        double totalDistance = shoeRepository.sumTotalDistanceByUserId(user.getUserId());
+        double averagePace = recordRepository.avgAveragePaceByUserId(user.getUserId());
+        List<BriefRecordResponse> records = recordRepository.findAllByUserId(user.getUserId())
+                .stream()
+                .map(r -> new BriefRecordResponse(r.getId(), r.getName(), r.getStartTime(),
+                        r.getDistance(), r.getAveragePace()))
+                .toList();
+        List<ShoeResponseDto.ShoeItem> shoes = shoeRepository.findByUserId(user.getUserId())
+                .stream()
+                .map(ShoeConverter::toShoeItem)
+                .toList();
+        return UserConverter.toProfileResponse(user, totalDistance, averagePace, records, shoes);
     }
 
     @Transactional
