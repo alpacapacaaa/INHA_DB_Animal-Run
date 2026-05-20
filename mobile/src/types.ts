@@ -1,25 +1,25 @@
-export type Difficulty = 'EASY' | 'NORMAL' | 'HARD';
 export type RunLevel = 'BEGINNER' | 'INTERMEDIATE' | 'ADVANCED' | 'ELITE';
 
 export interface Course {
-  id: string;
+  id: number;
   name: string;
-  shapeType: string;
+  shape: string;
   region: string;
   district: string;
   distance: number;
-  difficulty: Difficulty;
+  difficulty: number; // 1~5 (백엔드 Integer)
   isOfficial: boolean;
   likes: number;
   shares: number;
-  completedCount: number;
+  runCount: number;
   description: string;
-  officialScore: number;
-  reviewScore: number;
+  gradeByOfficial: number;
+  gradeByUser: number;
   nearbyDistanceKm: number;
   minLikesForRecommend: number;
   cautions: string[];
   coverColor: string;
+  coverImageUrl?: string;
   routeCoordinates: { latitude: number; longitude: number }[];
 }
 
@@ -37,33 +37,92 @@ export interface CrewMeeting {
 }
 
 export interface RunRecord {
-  id: string;
-  courseId?: string;
+  id: number;
+  courseId?: number;
+  crewId?: number;
   courseName?: string;
-  date: string;
-  startTime: string;
+  startTime: string; // ISO format: "2026-05-18T07:10:00"
+  averagePace: number; // 초 단위 정수 (예: 330 = 5분30초)
+  averageHeartRate?: number;
   distance: number;
-  duration: number;
-  averagePace: number;
-  fastestPace: number;
-  segmentPaces: number[];
+  cadence?: number;
+  elapsedTime: number; // 초 단위
+  altitudeChange?: number;
   calories: number;
+  gpsData?: string; // WKT LineString (TODO: 추후 구현)
+  memo?: string;
+  // 백엔드 미지원 — 팀 협의 후 유지 여부 결정
+  fastestPace?: number; // 초 단위
+  segmentPaces?: number[]; // 각 구간 페이스, 초 단위
   district?: string;
-  reviewSummary?: string;
 }
 
 export interface RunningShoe {
-  id: string;
-  name: string;
+  id: number;
+  shoeName: string;
   brand: string;
   totalDistance: number;
-  accentStart: string;
-  accentEnd: string;
+  goalDistance: number;
+}
+
+export interface RoomMember {
+  id: string;
+  name: string;
+  role: 'host' | 'member';
+}
+
+export interface ChatMessage {
+  id: string;
+  senderId: string;
+  senderName: string;
+  text: string;
+  sentAt: string;
+  isSystem?: boolean;
+}
+
+export interface VoteOption {
+  id: string;
+  label: string;
+  count: number;
+}
+
+export interface RoomVote {
+  id: string;
+  question: string;
+  options: VoteOption[];
+  myVoteId: string | null;
+  closed: boolean;
+}
+
+export interface JoinRequest {
+  id: string;
+  userId: string;
+  userName: string;
+  requestedAt: string;
+}
+
+export interface Room {
+  id: string;
+  inviteCode: string;
+  title: string;
+  courseId?: number;
+  courseName?: string;
+  pace: number;
+  scheduleDays: string;
+  maxParticipants: number;
+  members: RoomMember[];
+  notices: ChatMessage[];
+  votes: RoomVote[];
+  joinType: 'password' | 'approval';
+  password?: string;
+  pendingRequests: JoinRequest[];
+  createdAt: string;
 }
 
 export interface UserProfile {
   id: string;
   name: string;
+  email?: string;
   level?: RunLevel;
   levelTested: boolean;
   totalDistance: number;

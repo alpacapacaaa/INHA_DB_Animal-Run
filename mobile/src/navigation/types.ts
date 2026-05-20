@@ -1,4 +1,5 @@
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
+import type { NavigatorScreenParams } from '@react-navigation/native';
 import type { RunRecord } from '../types';
 
 export type RootStackParamList = {
@@ -8,18 +9,24 @@ export type RootStackParamList = {
 
 export type CourseStackParamList = {
   CourseHome: undefined;
-  CourseDetail: { courseId: string };
+  CourseDetail: { courseId: number };
 };
 
 export type RunStackParamList = {
-  RunTracker: { courseId?: string };
-  RunComplete: { record: RunRecord; courseId?: string };
+  RunTracker: { courseId?: number };
+  RunComplete: { record: RunRecord; courseId?: number };
   CreateCourse: { record: RunRecord };
 };
 
 export type HistoryStackParamList = {
   HistoryHome: undefined;
   RecordDetail: { record: RunRecord };
+};
+
+export type RecruitStackParamList = {
+  RecruitHome: undefined;
+  RoomDetail: { roomId: string };
+  CreateRoom: undefined;
 };
 
 export type MyPageStackParamList = {
@@ -31,7 +38,7 @@ export type MyPageStackParamList = {
 export type MainTabParamList = {
   Course: undefined;
   History: undefined;
-  Run: { courseId?: string } | undefined;
+  Run: NavigatorScreenParams<RunStackParamList> | undefined;
   Recruit: undefined;
   MyPage: undefined;
 };
@@ -47,6 +54,9 @@ export type RunStackScreenProps<T extends keyof RunStackParamList> =
 
 export type HistoryStackScreenProps<T extends keyof HistoryStackParamList> =
   NativeStackScreenProps<HistoryStackParamList, T>;
+
+export type RecruitStackScreenProps<T extends keyof RecruitStackParamList> =
+  NativeStackScreenProps<RecruitStackParamList, T>;
 
 export type MyPageStackScreenProps<T extends keyof MyPageStackParamList> =
   NativeStackScreenProps<MyPageStackParamList, T>;

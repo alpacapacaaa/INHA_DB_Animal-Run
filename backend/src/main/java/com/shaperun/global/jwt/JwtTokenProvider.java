@@ -27,11 +27,10 @@ public class JwtTokenProvider {
         this.expiration = expiration;
     }
 
-    // 로그인 성공 시 userId를 담은 JWT 생성
-    public String generateToken(String userId) {
+    public String generateToken(String email) {
         Date now = new Date();
         return Jwts.builder()
-                .subject(userId)
+                .subject(email)
                 .issuedAt(now)
                 .expiration(new Date(now.getTime() + expiration))
                 .signWith(secretKey)
@@ -53,8 +52,7 @@ public class JwtTokenProvider {
         }
     }
 
-    // 토큰에서 userId 추출
-    public String getUserId(String token) {
+    public String getEmail(String token) {
         return parseClaims(token).getSubject();
     }
 }

@@ -1,185 +1,308 @@
-import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
-import { getCourseById, mockShoes } from '../data/mockData';
+import { ScrollView, Share, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import MapView, { Polyline } from 'react-native-maps';
+import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { getCourseById, getShoeAccent, mockShoes } from '../data/mockData';
 import { colors } from '../theme';
-import { formatDistance, formatDuration, formatPace } from '../lib/format';
+import { formatDistance, formatDuration, formatPaceSeconds, parseRecordDateTime } from '../lib/format';
 import type { RunStackScreenProps } from '../navigation/types';
 
 type Props = RunStackScreenProps<'RunComplete'>;
+
+function routeRegion(coords: { latitude: number; longitude: number }[]) {
+  if (!coords.length) return undefined;
+  const lats = coords.map((c) => c.latitude);
+  const lngs = coords.map((c) => c.longitude);
+  const pad = 0.008;
+  return {
+    latitude: (Math.min(...lats) + Math.max(...lats)) / 2,
+    longitude: (Math.min(...lngs) + Math.max(...lngs)) / 2,
+    latitudeDelta: Math.max(...lats) - Math.min(...lats) + pad,
+    longitudeDelta: Math.max(...lngs) - Math.min(...lngs) + pad,
+  };
+}
 
 export default function RunCompleteScreen({ route, navigation }: Props) {
   const { record, courseId } = route.params;
   const course = courseId ? getCourseById(courseId) : undefined;
   const shoe = mockShoes[0];
+  const shoeAccent = getShoeAccent(0);
+  const insets = useSafeAreaInsets();
+  const region = course?.routeCoordinates?.length ? routeRegion(course.routeCoordinates) : undefined;
+  const { date: recordDate, time: recordTime } = parseRecordDateTime(record.startTime);
+
+  const maxPace = record.segmentPaces?.length ? Math.max(...record.segmentPaces) : 0;
+  const minPace = record.segmentPaces?.length ? Math.min(...record.segmentPaces) : 0;
+  const paceRange = maxPace - minPace || 0.01;
+
+  const handleShare = async () => {
+    try {
+      await Share.share({
+        message: `오늘 ${formatDistance(record.distance)}km를 달렸어요! 평균 페이스 ${formatPaceSeconds(record.averagePace)}/km · Shape Run`,
+      });
+    } catch { /* share cancelled */ }
+  };
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+    <ScrollView
+      style={styles.container}
+      contentContainerStyle={[styles.content, { paddingTop: insets.top + 14 }]}
+      showsVerticalScrollIndicator={false}
+    >
+      {/* 상단 */}
       <View style={styles.topRow}>
-        <TouchableOpacity style={styles.iconButton} onPress={() => navigation.goBack()}>
+        <TouchableOpacity style={styles.topBtn} onPress={() => navigation.goBack()}>
           <Ionicons name="chevron-back" size={22} color={colors.text} />
         </TouchableOpacity>
-        <View style={styles.titlePill}>
-          <Text numberOfLines={1} style={styles.titlePillText}>러닝 완료</Text>
-        </View>
-        <TouchableOpacity style={styles.iconButton}>
+        <TouchableOpacity style={styles.topBtn} onPress={handleShare}>
           <Ionicons name="share-outline" size={20} color={colors.text} />
         </TouchableOpacity>
       </View>
 
-      <View style={styles.heroSummary}>
-        <Text style={styles.heroEyebrow}>완주 기록</Text>
-        <Text style={styles.heroPrimary}>{formatDistance(record.distance)}km</Text>
-        <Text style={styles.heroSecondary}>{formatDuration(record.duration)} · 평균 {formatPace(record.averagePace)}</Text>
-        <View style={styles.heroStatRow}>
-          <View>
-            <Text style={styles.heroStatValue}>{formatPace(record.fastestPace)}</Text>
-            <Text style={styles.heroStatLabel}>최고 페이스</Text>
-          </View>
-          <View style={styles.heroStatDivider} />
-          <View>
-            <Text style={styles.heroStatValue}>{record.calories}</Text>
-            <Text style={styles.heroStatLabel}>kcal</Text>
-          </View>
-          <View style={styles.heroStatDivider} />
-          <View>
-            <Text style={styles.heroStatValue}>{record.segmentPaces.length}</Text>
-            <Text style={styles.heroStatLabel}>구간</Text>
+      {/* 히어로 */}
+      <View style={styles.hero}>
+        <View style={styles.dateRow}>
+          <Ionicons name="calendar-outline" size={13} color={colors.subtext} />
+          <Text style={styles.dateText}>{recordDate.replace(/-/g, '.')} {recordTime}</Text>
+        </View>
+        <Text style={styles.heroEyebrow}>러닝 완료</Text>
+        <View style={styles.heroDistRow}>
+          <Text style={styles.heroDistance}>{formatDistance(record.distance)}</Text>
+          <Text style={styles.heroDistUnit}>km</Text>
+        </View>
+        <Text style={styles.heroSummary}>
+          {formatDuration(record.elapsedTime)} · 평균 {formatPaceSeconds(record.averagePace)}/km
+        </Text>
+      </View>
+
+      {/* 주요 지표 */}
+      <View style={styles.statsCard}>
+        <View style={styles.statCell}>
+          <Text style={styles.statValue}>{formatPaceSeconds(record.fastestPace ?? 0)}</Text>
+          <Text style={styles.statLabel}>최고 페이스</Text>
+        </View>
+        <View style={styles.statDivider} />
+        <View style={styles.statCell}>
+          <Text style={styles.statValue}>{record.calories}</Text>
+          <Text style={styles.statLabel}>칼로리 (kcal)</Text>
+        </View>
+        <View style={styles.statDivider} />
+        <View style={styles.statCell}>
+          <Text style={styles.statValue}>{formatDistance(record.distance)}</Text>
+          <Text style={styles.statLabel}>총 거리 (km)</Text>
+        </View>
+      </View>
+
+      {/* 경로 미리보기 */}
+      <View style={styles.section}>
+        <Text style={styles.sectionTitle}>경로</Text>
+        <View style={styles.routeCard}>
+          {region ? (
+            <MapView
+              style={StyleSheet.absoluteFill}
+              initialRegion={region}
+              mapType="mutedStandard"
+              scrollEnabled={false}
+              zoomEnabled={false}
+              pitchEnabled={false}
+              rotateEnabled={false}
+              pointerEvents="none"
+            >
+              <Polyline
+                coordinates={course!.routeCoordinates}
+                strokeColor={course?.isOfficial ? '#007AFF' : colors.accent}
+                strokeWidth={5}
+                lineCap="round"
+                lineJoin="round"
+              />
+            </MapView>
+          ) : (
+            <View style={styles.freeRunMap}>
+              <Ionicons name="map-outline" size={36} color={colors.line} />
+              <Text style={styles.freeRunMapText}>자유 달리기</Text>
+            </View>
+          )}
+          <View style={styles.routeLabel}>
+            <Text style={styles.routeLabelName} numberOfLines={1}>
+              {record.courseName ?? '자유 달리기'}
+            </Text>
+            {record.district ? (
+              <Text style={styles.routeLabelMeta}>{record.district}</Text>
+            ) : null}
           </View>
         </View>
       </View>
 
-      <View style={styles.routePreview}>
-        <View style={styles.routeLineA} />
-        <View style={styles.routeLineB} />
-        <View style={styles.routeLineC} />
-        <View style={styles.routeStart} />
-        <View style={styles.routeEnd} />
-        <View style={styles.routeInfo}>
-          <Text style={styles.routeLabel}>기록된 코스</Text>
-          <Text numberOfLines={1} style={styles.routeTitle}>{record.courseName ?? '자유 달리기'}</Text>
+      {/* 신발 정보 */}
+      {shoe && (
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>함께한 러닝화</Text>
+          <View style={styles.shoeCard}>
+            <View style={[styles.shoeBadge, { backgroundColor: shoeAccent }]}>
+              <Ionicons name="footsteps-outline" size={22} color="#fff" />
+            </View>
+            <View style={styles.shoeInfo}>
+              <Text style={styles.shoeName}>{shoe.brand} {shoe.shoeName}</Text>
+              <Text style={styles.shoeMeta}>
+                이번 달리기 후 누적{' '}
+                <Text style={styles.shoeHighlight}>
+                  {formatDistance(shoe.totalDistance + record.distance)}km
+                </Text>
+              </Text>
+            </View>
+            <View style={styles.shoeDistBadge}>
+              <Text style={styles.shoeDistText}>+{formatDistance(record.distance)}km</Text>
+            </View>
+          </View>
         </View>
-      </View>
+      )}
 
-      <View style={styles.detailPanel}>
-        <View style={styles.shoeRow}>
-          <View style={[styles.shoeBadge, { backgroundColor: shoe.accentStart }]}>
-            <MaterialCommunityIcons name="shoe-print" size={22} color={colors.card} />
-          </View>
-          <View>
-            <Text style={styles.infoLabel}>함께한 러닝화</Text>
-            <Text style={styles.shoeTitle}>{shoe.brand} {shoe.name}</Text>
-            <Text style={styles.shoeSub}>누적 {formatDistance(shoe.totalDistance)}km</Text>
-          </View>
-        </View>
-        <View style={styles.metricGrid}>
-          <View style={styles.metricCard}>
-            <Text style={styles.infoLabel}>코스</Text>
-            <Text style={styles.metricValueSmall}>{record.courseName ?? '자유 달리기'}</Text>
-          </View>
-          <View style={styles.metricCard}>
-            <Text style={styles.infoLabel}>기록된 시간</Text>
-            <Text style={styles.metricValueSmall}>{formatDuration(record.duration)}</Text>
-          </View>
-          <View style={styles.metricCard}>
-            <Text style={styles.infoLabel}>최고 페이스</Text>
-            <Text style={styles.metricValue}>{formatPace(record.fastestPace)}</Text>
-          </View>
-          <View style={styles.metricCard}>
-            <Text style={styles.infoLabel}>칼로리</Text>
-            <Text style={styles.metricValue}>{record.calories}kcal</Text>
-          </View>
-        </View>
-      </View>
-
-      <View style={styles.detailPanel}>
-        <View style={styles.sectionHeader}>
-          <Text style={styles.sectionTitle}>구간별 평균 페이스</Text>
-          <Text style={styles.sectionCaption}>{record.segmentPaces.length}개 구간</Text>
+      {/* 구간 페이스 */}
+      <View style={styles.section}>
+        <View style={styles.sectionRow}>
+          <Text style={styles.sectionTitle}>구간 페이스</Text>
+          <Text style={styles.sectionCaption}>{record.segmentPaces?.length ?? 0}개 구간</Text>
         </View>
         <View style={styles.segmentList}>
-          {record.segmentPaces.map((pace, index) => (
-            <View key={`${pace}-${index}`} style={styles.segmentItem}>
-              <View style={styles.segmentBody}>
-                <Text style={styles.segmentTitle}>{index + 1}구간</Text>
+          {(record.segmentPaces ?? []).map((pace, i) => {
+            const barWidth = 20 + (1 - (pace - minPace) / paceRange) * 80;
+            const isFastest = pace === minPace;
+            const isSlowest = pace === maxPace;
+            return (
+              <View key={`seg-${i}`} style={styles.segmentItem}>
+                <Text style={styles.segmentLabel}>{i + 1}구간</Text>
                 <View style={styles.segmentTrack}>
-                  <View style={[styles.segmentFill, { width: `${Math.max(28, 88 - index * 12)}%` }]} />
+                  <View
+                    style={[
+                      styles.segmentFill,
+                      { width: `${barWidth}%` },
+                      isFastest && styles.segmentFillFastest,
+                      isSlowest && styles.segmentFillSlowest,
+                    ]}
+                  />
                 </View>
+                <Text style={[
+                  styles.segmentPace,
+                  isFastest && styles.segmentPaceFastest,
+                  isSlowest && styles.segmentPaceSlowest,
+                ]}>
+                  {formatPaceSeconds(pace)}
+                </Text>
               </View>
-              <Text style={styles.segmentPace}>{formatPace(pace)}</Text>
-            </View>
-          ))}
+            );
+          })}
+          <View style={styles.segmentLegend}>
+            <View style={[styles.legendDot, styles.segmentFillFastest]} />
+            <Text style={styles.legendText}>최고 구간</Text>
+          </View>
         </View>
       </View>
 
-      <View style={styles.actionRow}>
-        {course && (
-          <TouchableOpacity
-            style={styles.secondaryButton}
-            onPress={() => navigation.navigate('CreateCourse', { record })}
-          >
-            <Text style={styles.secondaryButtonText}>코스 등록하기</Text>
-          </TouchableOpacity>
-        )}
+      {/* 액션 */}
+      <View style={styles.actionArea}>
         <TouchableOpacity
-          style={styles.primaryButton}
+          style={styles.primaryBtn}
           onPress={() => {
-            navigation.getParent()?.getParent()?.navigate('Main', { screen: 'History' });
+            navigation.getParent()?.navigate('History' as never);
+            navigation.replace('RunTracker', {});
           }}
+          activeOpacity={0.85}
         >
-          <Text style={styles.primaryButtonText}>기록 확인하기</Text>
+          <Text style={styles.primaryBtnText}>기록 확인하기</Text>
         </TouchableOpacity>
+        <View style={styles.actionRow}>
+          {!course && (
+            <TouchableOpacity
+              style={styles.secondaryBtn}
+              onPress={() => navigation.navigate('CreateCourse', { record })}
+              activeOpacity={0.82}
+            >
+              <Ionicons name="add-circle-outline" size={18} color={colors.text} />
+              <Text style={styles.secondaryBtnText}>코스 등록</Text>
+            </TouchableOpacity>
+          )}
+          <TouchableOpacity
+            style={styles.secondaryBtn}
+            onPress={() => navigation.replace('RunTracker', {})}
+            activeOpacity={0.82}
+          >
+            <Ionicons name="play-outline" size={18} color={colors.text} />
+            <Text style={styles.secondaryBtnText}>새로 달리기</Text>
+          </TouchableOpacity>
+        </View>
       </View>
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.background },
-  content: { paddingHorizontal: 18, paddingTop: 18, paddingBottom: 28, gap: 16 },
-  topRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 10 },
-  iconButton: { width: 42, height: 42, borderRadius: 18, backgroundColor: colors.card, alignItems: 'center', justifyContent: 'center', borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line },
-  titlePill: { flex: 1, borderRadius: 18, backgroundColor: colors.card, paddingHorizontal: 18, paddingVertical: 12, alignItems: 'center', borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line },
-  titlePillText: { fontSize: 15, fontWeight: '600', color: colors.text },
-  heroSummary: { borderRadius: 28, backgroundColor: colors.primary, paddingHorizontal: 20, paddingVertical: 22 },
-  heroEyebrow: { fontSize: 11, color: 'rgba(255,255,255,0.56)', fontWeight: '800', letterSpacing: 1.1 },
-  heroPrimary: { marginTop: 8, fontSize: 56, fontWeight: '900', letterSpacing: -2.2, color: colors.card },
-  heroSecondary: { marginTop: 6, fontSize: 14, color: 'rgba(255,255,255,0.78)', fontWeight: '500' },
-  heroStatRow: { marginTop: 20, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end' },
-  heroStatValue: { fontSize: 18, fontWeight: '900', color: colors.card },
-  heroStatLabel: { marginTop: 3, fontSize: 11, fontWeight: '600', color: 'rgba(255,255,255,0.48)' },
-  heroStatDivider: { width: 1, height: 34, backgroundColor: 'rgba(255,255,255,0.12)' },
-  routePreview: { minHeight: 156, borderRadius: 28, backgroundColor: colors.mutedCard, overflow: 'hidden', padding: 16 },
-  routeLineA: { position: 'absolute', left: 38, right: 70, top: 44, height: 6, borderRadius: 999, backgroundColor: colors.primary },
-  routeLineB: { position: 'absolute', right: 66, top: 44, bottom: 54, width: 6, borderRadius: 999, backgroundColor: colors.primary },
-  routeLineC: { position: 'absolute', left: 70, right: 66, bottom: 54, height: 6, borderRadius: 999, backgroundColor: colors.primary },
-  routeStart: { position: 'absolute', left: 30, top: 36, width: 22, height: 22, borderRadius: 11, backgroundColor: colors.accent, borderWidth: 4, borderColor: colors.card },
-  routeEnd: { position: 'absolute', right: 57, bottom: 46, width: 22, height: 22, borderRadius: 11, backgroundColor: colors.primary, borderWidth: 4, borderColor: colors.card },
-  routeInfo: { position: 'absolute', left: 16, right: 16, bottom: 16, borderRadius: 18, backgroundColor: 'rgba(255,255,255,0.94)', paddingHorizontal: 14, paddingVertical: 12 },
-  routeLabel: { fontSize: 11, fontWeight: '600', color: colors.subtext },
-  routeTitle: { marginTop: 4, fontSize: 16, fontWeight: '700', color: colors.text },
-  shoeRow: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 16 },
-  detailPanel: { gap: 14, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line, paddingTop: 16 },
-  shoeBadge: { width: 52, height: 52, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
-  infoLabel: { fontSize: 12, color: colors.subtext, fontWeight: '500' },
-  shoeTitle: { marginTop: 4, fontSize: 16, fontWeight: '600', color: colors.text },
-  shoeSub: { marginTop: 2, fontSize: 13, color: colors.subtext },
-  metricGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
-  metricCard: { flexBasis: '47%', flexGrow: 1, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line, paddingTop: 12 },
-  metricValue: { marginTop: 8, fontSize: 22, fontWeight: '600', color: colors.text },
-  metricValueSmall: { marginTop: 8, fontSize: 15, fontWeight: '600', color: colors.text },
-  sectionHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
-  sectionTitle: { fontSize: 17, fontWeight: '700', color: colors.text },
-  sectionCaption: { fontSize: 12, color: colors.subtext },
-  segmentList: { gap: 10 },
-  segmentItem: { flexDirection: 'row', alignItems: 'center', gap: 12, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line, paddingTop: 14 },
-  segmentBody: { flex: 1 },
-  segmentTitle: { fontSize: 14, fontWeight: '600', color: colors.text },
-  segmentTrack: { marginTop: 8, height: 7, borderRadius: 999, backgroundColor: colors.mutedCard, overflow: 'hidden' },
+  container: { flex: 1, backgroundColor: '#fff' },
+  content: { paddingHorizontal: 20, paddingBottom: 36 },
+
+  topRow: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 28 },
+  topBtn: { width: 40, height: 40, borderRadius: 13, backgroundColor: '#F0F1F3', alignItems: 'center', justifyContent: 'center' },
+
+  // 히어로
+  hero: { alignItems: 'center', marginBottom: 24 },
+  dateRow: { flexDirection: 'row', alignItems: 'center', gap: 5, marginBottom: 10 },
+  dateText: { fontSize: 13, fontWeight: '600', color: colors.subtext },
+  heroEyebrow: { fontSize: 13, fontWeight: '800', color: colors.subtext, letterSpacing: 0.5, marginBottom: 4 },
+  heroDistRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 6 },
+  heroDistance: { fontSize: 72, fontWeight: '900', letterSpacing: -3, color: colors.text, lineHeight: 78 },
+  heroDistUnit: { fontSize: 22, fontWeight: '700', color: colors.subtext, marginBottom: 10 },
+  heroSummary: { fontSize: 15, fontWeight: '600', color: colors.subtext, marginTop: 4 },
+
+  // 지표
+  statsCard: { flexDirection: 'row', alignItems: 'center', borderTopWidth: StyleSheet.hairlineWidth, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.line, paddingVertical: 18, marginBottom: 28 },
+  statCell: { flex: 1, alignItems: 'center', gap: 5 },
+  statValue: { fontSize: 20, fontWeight: '900', color: colors.text },
+  statLabel: { fontSize: 11, fontWeight: '600', color: colors.subtext },
+  statDivider: { width: StyleSheet.hairlineWidth, height: 34, backgroundColor: colors.line },
+
+  // 섹션 공통
+  section: { marginBottom: 28 },
+  sectionRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 },
+  sectionTitle: { fontSize: 18, fontWeight: '800', color: colors.text, marginBottom: 12 },
+  sectionCaption: { fontSize: 13, color: colors.subtext },
+
+  // 경로
+  routeCard: { height: 186, borderRadius: 18, overflow: 'hidden', backgroundColor: '#F0F1F3' },
+  freeRunMap: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 8 },
+  freeRunMapText: { fontSize: 13, color: colors.subtext, fontWeight: '600' },
+  routeLabel: { position: 'absolute', left: 12, right: 12, bottom: 12, backgroundColor: 'rgba(255,255,255,0.95)', borderRadius: 12, paddingHorizontal: 14, paddingVertical: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  routeLabelName: { fontSize: 14, fontWeight: '700', color: colors.text, flex: 1 },
+  routeLabelMeta: { fontSize: 12, color: colors.subtext, fontWeight: '500', marginLeft: 8 },
+
+  // 신발
+  shoeCard: { flexDirection: 'row', alignItems: 'center', gap: 14, backgroundColor: colors.mutedCard, borderRadius: 18, padding: 16 },
+  shoeBadge: { width: 48, height: 48, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
+  shoeInfo: { flex: 1, gap: 4 },
+  shoeName: { fontSize: 15, fontWeight: '700', color: colors.text },
+  shoeMeta: { fontSize: 13, color: colors.subtext },
+  shoeHighlight: { fontWeight: '800', color: colors.text },
+  shoeDistBadge: { backgroundColor: '#E8F5EC', borderRadius: 10, paddingHorizontal: 10, paddingVertical: 6 },
+  shoeDistText: { fontSize: 13, fontWeight: '800', color: colors.accentDeep },
+
+  // 구간 페이스
+  segmentList: { gap: 0 },
+  segmentItem: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line },
+  segmentLabel: { width: 36, fontSize: 13, fontWeight: '600', color: colors.subtext },
+  segmentTrack: { flex: 1, height: 7, borderRadius: 999, backgroundColor: colors.mutedCard, overflow: 'hidden' },
   segmentFill: { height: 7, borderRadius: 999, backgroundColor: colors.primary },
-  segmentPace: { fontSize: 15, fontWeight: '700', color: colors.text },
-  actionRow: { flexDirection: 'row', gap: 12 },
-  primaryButton: { flex: 1, borderRadius: 22, backgroundColor: colors.primary, paddingVertical: 17, alignItems: 'center' },
-  primaryButtonText: { fontSize: 15, fontWeight: '800', color: colors.card },
-  secondaryButton: { flex: 1, borderRadius: 22, backgroundColor: colors.mutedCard, paddingVertical: 17, alignItems: 'center', borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line },
-  secondaryButtonText: { fontSize: 15, fontWeight: '700', color: colors.text },
+  segmentFillFastest: { backgroundColor: colors.accent },
+  segmentFillSlowest: { backgroundColor: '#FF9500' },
+  segmentPace: { width: 52, fontSize: 14, fontWeight: '700', color: colors.text, textAlign: 'right' },
+  segmentPaceFastest: { color: colors.accentDeep },
+  segmentPaceSlowest: { color: '#CC7700' },
+  segmentLegend: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 8 },
+  legendDot: { width: 8, height: 8, borderRadius: 4 },
+  legendText: { fontSize: 11, color: colors.subtext, fontWeight: '600' },
+
+  // 액션
+  actionArea: { gap: 10, marginTop: 4 },
+  actionRow: { flexDirection: 'row', gap: 10 },
+  primaryBtn: { borderRadius: 17, backgroundColor: colors.primary, paddingVertical: 17, alignItems: 'center' },
+  primaryBtnText: { fontSize: 15, fontWeight: '900', color: colors.card },
+  secondaryBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, borderRadius: 17, backgroundColor: colors.mutedCard, paddingVertical: 17, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line },
+  secondaryBtnText: { fontSize: 15, fontWeight: '700', color: colors.text },
 });

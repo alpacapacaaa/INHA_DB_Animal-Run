@@ -11,6 +11,8 @@ import CreateCourseScreen from '../screens/CreateCourseScreen';
 import HistoryScreen from '../screens/HistoryScreen';
 import RecordDetailScreen from '../screens/RecordDetailScreen';
 import RecruitScreen from '../screens/RecruitScreen';
+import RoomDetailScreen from '../screens/RoomDetailScreen';
+import CreateRoomScreen from '../screens/CreateRoomScreen';
 import MyPageScreen from '../screens/MyPageScreen';
 import ShoesScreen from '../screens/ShoesScreen';
 import LevelTestScreen from '../screens/LevelTestScreen';
@@ -20,6 +22,7 @@ import type {
   CourseStackParamList,
   RunStackParamList,
   HistoryStackParamList,
+  RecruitStackParamList,
   MyPageStackParamList,
 } from './types';
 
@@ -27,6 +30,7 @@ const Tab = createBottomTabNavigator<MainTabParamList>();
 const CourseStack = createNativeStackNavigator<CourseStackParamList>();
 const RunStack = createNativeStackNavigator<RunStackParamList>();
 const HistoryStack = createNativeStackNavigator<HistoryStackParamList>();
+const RecruitStack = createNativeStackNavigator<RecruitStackParamList>();
 const MyPageStack = createNativeStackNavigator<MyPageStackParamList>();
 
 function CourseNavigator() {
@@ -57,6 +61,16 @@ function HistoryNavigator() {
   );
 }
 
+function RecruitNavigator() {
+  return (
+    <RecruitStack.Navigator screenOptions={{ headerShown: false }}>
+      <RecruitStack.Screen name="RecruitHome" component={RecruitScreen} />
+      <RecruitStack.Screen name="RoomDetail" component={RoomDetailScreen} />
+      <RecruitStack.Screen name="CreateRoom" component={CreateRoomScreen} />
+    </RecruitStack.Navigator>
+  );
+}
+
 function MyPageNavigator() {
   return (
     <MyPageStack.Navigator screenOptions={{ headerShown: false }}>
@@ -80,7 +94,7 @@ export default function MainNavigator() {
       <Tab.Screen name="Course" component={CourseNavigator} />
       <Tab.Screen name="History" component={HistoryNavigator} />
       <Tab.Screen name="Run" component={RunNavigator} />
-      <Tab.Screen name="Recruit" component={RecruitScreen} />
+      <Tab.Screen name="Recruit" component={RecruitNavigator} />
       <Tab.Screen name="MyPage" component={MyPageNavigator} />
     </Tab.Navigator>
   );

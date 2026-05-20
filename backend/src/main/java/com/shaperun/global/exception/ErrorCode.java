@@ -24,15 +24,19 @@ public enum ErrorCode {
     INVALID_TOKEN(401, "유효하지 않은 토큰입니다."),
     EXPIRED_TOKEN(401, "만료된 토큰입니다."),
 
-    // Crew
-    CREW_NOT_FOUND(404, "크루를 찾을 수 없습니다."),
-    CREW_NAME_DUPLICATE(409, "이미 사용 중인 크루 이름입니다."),
-    CREW_PASSWORD_INCORRECT(401, "크루 비밀번호가 올바르지 않습니다."),
-    ALREADY_IN_CREW(409, "이미 가입한 크루입니다."),
-    NOT_CREW_MEMBER(404, "크루 멤버가 아닙니다."),
-    NOT_CREW_LEADER(403, "크루장만 가능한 작업입니다."),
-    CREW_LEADER_CANNOT_LEAVE(400, "크루장은 위임 후 탈퇴할 수 있습니다."),
-    CANNOT_KICK_SELF(400, "자신은 추방할 수 없습니다.");
+    // Room
+    ROOM_NOT_FOUND(404, "방을 찾을 수 없습니다."),
+    ROOM_TITLE_DUPLICATE(409, "이미 사용 중인 방 이름입니다."),
+    ROOM_PASSWORD_INCORRECT(401, "방 비밀번호가 올바르지 않습니다."),
+    ALREADY_IN_ROOM(409, "이미 참여한 방입니다."),
+    NOT_ROOM_MEMBER(404, "방 멤버가 아닙니다."),
+    NOT_ROOM_HOST(403, "방장만 가능한 작업입니다."),
+    ROOM_HOST_CANNOT_LEAVE(400, "방장은 위임 후 나갈 수 있습니다."),
+    CANNOT_KICK_SELF(400, "자신은 추방할 수 없습니다."),
+    ROOM_FULL(400, "방 정원이 초과되었습니다."),
+
+    // Shoe
+    SHOE_NOT_FOUND(404, "러닝화를 찾을 수 없습니다.");
 
     private final int status;
     private final String message;
