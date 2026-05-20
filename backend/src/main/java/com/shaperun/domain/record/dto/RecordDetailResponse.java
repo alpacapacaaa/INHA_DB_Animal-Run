@@ -17,7 +17,6 @@ public record RecordDetailResponse(
         String runningShoes,
         Integer calories,
         List<BriefGpsResponse> gpsData,
-        String memo,
         String region,
         String segmentPaces
 ) {

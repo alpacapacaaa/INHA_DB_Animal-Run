@@ -20,12 +20,10 @@ public interface RecordRepository extends JpaRepository<Record, Long> {
     //러닝 목록
     @Query(value = """
             SELECT
-                record_id AS id, name,
-                gps_data AS gpsData,
+                record_id AS id,
                 start_time AS startTime, distance,
                 average_pace AS averagePace,
-                elapsed_time AS elapsedTime,
-                region
+                elapsed_time AS elapsedTime
             FROM records
             WHERE user_id = :userId
               AND start_time >= :startDate
@@ -62,10 +60,10 @@ public interface RecordRepository extends JpaRepository<Record, Long> {
     @Modifying
     @Query(value = "INSERT INTO records (user_id, course_id, crew_id, name," +
         " start_time, average_pace, average_heart_rate, distance," +
-        " elapsed_time, running_shoes, calories, memo, start_point, gps_data, region, segment_paces) " +
+        " elapsed_time, running_shoes, calories, start_point, gps_data, region, segment_paces) " +
             "VALUES (:userId, :courseId, :crewId, :name, :startTime, " +
         ":averagePace, :averageHeartRate, :distance, :elapsedTime," +
-        ":runningShoes, :calories, :memo, ST_SetSRID(ST_MakePoint(:longitude, :latitude), 4326)," +
+        ":runningShoes, :calories, ST_SetSRID(ST_MakePoint(:longitude, :latitude), 4326)," +
         " :gpsData, :region, :segmentPaces)",
             nativeQuery = true)
     Integer insertRecord(
@@ -80,7 +78,6 @@ public interface RecordRepository extends JpaRepository<Record, Long> {
         @Param("elapsedTime") Integer elapsedTime,
         @Param("runningShoes") String runningShoes,
         @Param("calories") Integer calories,
-        @Param("memo") String memo,
         @Param("longitude") Double longitude,
         @Param("latitude") Double latitude,
         @Param("gpsData") String gpsData,

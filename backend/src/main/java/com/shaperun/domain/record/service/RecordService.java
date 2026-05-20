@@ -57,7 +57,6 @@ public class RecordService {
                 request.elapsedTime(),
                 request.runningShoes(),
                 request.calories(),
-                request.memo(),
                 startPoint.longitude(),
                 startPoint.latitude(),
                 gpsData.toText(),
@@ -114,7 +113,6 @@ public class RecordService {
             record.getRunningShoes(),
             record.getCalories(),
             gpsData,
-            record.getMemo(),
             record.getRegion(),
             record.getSegmentPaces()
         );

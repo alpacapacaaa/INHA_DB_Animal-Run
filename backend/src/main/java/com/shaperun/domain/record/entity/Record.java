@@ -63,9 +63,6 @@ public class Record {
     @Column(nullable = false)
     private Integer calories;
 
-    @Column(length = 1000)
-    private String memo;
-
     @Column(name = "start_point", columnDefinition = "geometry(Point, 4326)", nullable = false)
     private Point startPoint;
 

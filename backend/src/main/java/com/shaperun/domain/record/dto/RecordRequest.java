@@ -44,9 +44,7 @@ public record RecordRequest(
 
         @NotEmpty(message = "GPS 데이터는 필수입니다.")
         @Size(min = 2, message = "GPS 데이터는 최소 2개 이상이어야 합니다.")
-        List<@Valid GpsRequest> gpsData,
-
-        String memo
+        List<@Valid GpsRequest> gpsData
 ) {
 
 
