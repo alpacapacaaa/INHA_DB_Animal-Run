@@ -10,9 +10,9 @@ public class CourseReviewResponse {
 
     private final Long reviewId;
 
-    private final String userId;
+    private final Long userId;
 
-    private final Integer grade;
+    private final Integer gradeByUser;
 
     private final String content;
 
@@ -21,7 +21,7 @@ public class CourseReviewResponse {
     public CourseReviewResponse(CourseReview review) {
         this.reviewId = review.getId();
         this.userId = review.getUserId();
-        this.grade = review.getGrade();
+        this.gradeByUser = review.getGradeByUser();
         this.content = review.getContent();
         this.reviewedDate = review.getReviewedDate();
     }

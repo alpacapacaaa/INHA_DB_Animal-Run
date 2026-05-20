@@ -47,7 +47,7 @@ public class CourseReviewService {
 
         CourseReview review = CourseReview.builder()
                 .userId(request.userId())
-                .grade(request.grade())
+                .gradeByUser(request.gradeByUser())
                 .content(request.content())
                 .course(course)
                 .build();
@@ -61,7 +61,7 @@ public class CourseReviewService {
     @Transactional
     public void deleteReview(
             Long reviewId,
-            String userId
+            Long userId
     ) {
 
         CourseReview review =
@@ -143,7 +143,7 @@ public class CourseReviewService {
         }
 
         review.updateReview(
-                request.grade(),
+                request.gradeByUser(),
                 request.content()
         );
 

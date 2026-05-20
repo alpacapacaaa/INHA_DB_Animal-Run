@@ -38,18 +38,18 @@ public class CourseLike {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
-    @Column(name = "course_id", nullable = false)
-    private Long courseId;
+    @Column(name = "course_like_id")
+    private Long id;
 
     @Column(name = "user_id", nullable = false)
-    private String userId;
-
-    @Column(nullable = false)
-    private LocalDateTime likedDate;
+    private Long userId;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "course_id", nullable = false)
     private Course course;
+
+    @Column(name = "liked_date", nullable = false)
+    private LocalDateTime likedDate;
 
     @PrePersist
     protected void onCreate() {

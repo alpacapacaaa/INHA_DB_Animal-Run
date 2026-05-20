@@ -16,13 +16,14 @@ public interface CourseReviewRepository
             Pageable pageable
     );
 
+    //자신의 리뷰
     Optional<CourseReview> findByUserIdAndCourseId(
-            String userId,
+            Long userId,
             Long courseId
     );
 
     @Query("""
-    SELECT AVG(grade)
+    SELECT AVG(gradeByUser)
     FROM CourseReview
     WHERE course.id = :courseId
 """)
