@@ -2,16 +2,15 @@ package com.shaperun.domain.record.repository;
 
 import com.shaperun.domain.record.dto.BriefRecordProjection;
 import com.shaperun.domain.record.entity.Record;
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Optional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
-
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
-
-import java.time.LocalDateTime;
-import java.util.Optional;
 
 // JpaRepository<연결할 Entity 이름, 그 Entity의 PK(기본키) 타입>
 public interface RecordRepository extends JpaRepository<Record, Long> {
@@ -101,5 +100,11 @@ public interface RecordRepository extends JpaRepository<Record, Long> {
         """,
         nativeQuery = true)
     Optional<Record> findRecordDetail(@Param("id") Long id);
+
+    @Query("SELECT r FROM Record r WHERE r.userId = :userId ORDER BY r.startTime DESC")
+    List<Record> findAllByUserId(@Param("userId") Long userId);
+
+    @Query("SELECT COALESCE(AVG(r.averagePace), 0) FROM Record r WHERE r.userId = :userId")
+    double avgAveragePaceByUserId(@Param("userId") Long userId);
 }
 
