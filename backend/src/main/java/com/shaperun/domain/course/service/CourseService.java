@@ -1,6 +1,5 @@
 package com.shaperun.domain.course.service;
 
-import com.shaperun.domain.course.dto.projection.CourseDetailProjection;
 import com.shaperun.domain.course.dto.projection.CourseSearchProjection;
 import com.shaperun.domain.course.dto.request.CourseCreateRequest;
 import com.shaperun.domain.course.dto.request.CourseFindRequest;
@@ -8,8 +7,6 @@ import com.shaperun.domain.course.dto.response.CourseFindResponse;
 import com.shaperun.domain.course.dto.response.CourseDetailResponse;
 import com.shaperun.domain.course.entity.Course;
 import com.shaperun.domain.course.repository.CourseRepository;
-import com.shaperun.domain.record.dto.RecordDetailResponse;
-import com.shaperun.global.common.BriefGpsResponse;
 import com.shaperun.global.common.GpsConverter;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -17,8 +14,6 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-
-import java.util.List;
 
 @Service
 @RequiredArgsConstructor
@@ -85,9 +80,5 @@ public class CourseService {
 
         courseRepository.deleteCourse(courseId);
     }
-
-    //출발 지점으로 지역 찾기
-    public interface RegionFinder {
-        String getRegion(double longitude, double latitude);
-    }
+    
 }

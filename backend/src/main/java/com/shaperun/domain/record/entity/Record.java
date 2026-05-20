@@ -39,7 +39,7 @@ public class Record {
     private Long crewId;
 
     // --- 러닝 기록 핵심 데이터 ---
-    @Column(length=255)
+    @Column(length=300)
     private String name;
 
     @Column(name = "start_time", nullable = false)

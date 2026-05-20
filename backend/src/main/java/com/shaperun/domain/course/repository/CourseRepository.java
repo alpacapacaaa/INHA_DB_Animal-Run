@@ -55,7 +55,7 @@ public interface CourseRepository extends JpaRepository<Course, Long> {
         CASE WHEN :sort = 'likes' THEN likes END DESC,
         CASE WHEN :sort = 'latest' THEN course_id END DESC,
         course_id DESC
-            """,nativeQuery = true)
+    """,nativeQuery = true)
     Page<CourseSearchProjection> findCourses(
             @Param("region") String region,
             @Param("shape") String shape,

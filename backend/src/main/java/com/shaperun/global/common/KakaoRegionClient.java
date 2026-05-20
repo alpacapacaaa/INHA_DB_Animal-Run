@@ -34,8 +34,8 @@ public class KakaoRegionClient implements RegionFinderByPoint {
             return "지역 정보 없음";
         }
 
-        return response.documents().get(0).region1DepthName()
+        return response.documents().getFirst().region1DepthName()
             + " "
-            + response.documents().get(0).region2DepthName();
+            + response.documents().getFirst().region2DepthName();
     }
 }

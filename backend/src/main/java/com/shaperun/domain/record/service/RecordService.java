@@ -36,7 +36,7 @@ public class RecordService {
     @Transactional
     public void insertRecord(RecordRequest request) {
         LineString gpsData = gpsConverter.convertToLineString(request.gpsData());
-        GpsRequest startPoint = request.gpsData().get(0);
+        GpsRequest startPoint = request.gpsData().getFirst();
         List<Integer> segmentPaces = calculateQuarterPaces(request.gpsData(), request.distance());
         String region;
         try {
@@ -208,8 +208,8 @@ public class RecordService {
     }
 
     private int calculateTotalTimeSecond(List<GpsRequest> gpsData) {
-        LocalDateTime startTimeMs = gpsData.get(0).timestamp();
-        LocalDateTime endTimeMs = gpsData.get(gpsData.size() - 1).timestamp();
+        LocalDateTime startTimeMs = gpsData.getFirst().timestamp();
+        LocalDateTime endTimeMs = gpsData.getLast().timestamp();
         long totalTimeSecond = Duration.between(startTimeMs, endTimeMs).toSeconds();
 
         return (int)totalTimeSecond;

@@ -65,7 +65,8 @@ public interface RecordRepository extends JpaRepository<Record, Long> {
         " elapsed_time, running_shoes, calories, memo, start_point, gps_data, region, segment_paces) " +
             "VALUES (:userId, :courseId, :crewId, :name, :startTime, " +
         ":averagePace, :averageHeartRate, :distance, :elapsedTime," +
-        ":runningShoes, :calories, :memo, ST_SetSRID(ST_MakePoint(:longitude, :latitude), 4326), :gpsData, :region, :segmentPaces)",
+        ":runningShoes, :calories, :memo, ST_SetSRID(ST_MakePoint(:longitude, :latitude), 4326)," +
+        " :gpsData, :region, :segmentPaces)",
             nativeQuery = true)
     Integer insertRecord(
         @Param("userId") Long userId,
