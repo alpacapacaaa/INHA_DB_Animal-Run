@@ -42,7 +42,7 @@ public class CourseReviewController {
     @DeleteMapping("/{reviewId}")
     public ResponseEntity<String> deleteReview(
             @PathVariable Long reviewId,
-            @RequestParam String userId
+            @RequestParam Long userId
     ) {
 
         courseReviewService.deleteReview(reviewId, userId);
@@ -74,6 +74,7 @@ public class CourseReviewController {
         return ResponseEntity.ok(reviews);
     }
 
+    //리뷰 수정
     @PatchMapping("/{reviewId}")
     public ResponseEntity<String> updateReview(
             @PathVariable Long reviewId,

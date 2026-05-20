@@ -1,41 +1,24 @@
 package com.shaperun.domain.record.dto;
 
-import com.shaperun.domain.record.entity.Record;
+import com.shaperun.global.common.BriefGpsResponse;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 public record RecordDetailResponse(
         Long id,
         Long courseId,
         Long crewId,
+        String name,
         LocalDateTime startTime,
         Integer averagePace,
-        Integer averageHeartRate,
         Double distance,
-        Integer cadence,
         Integer elapsedTime,
-        Double altitudeChange,
         String runningShoes,
         Integer calories,
-        String gpsData,
-        String memo
+        List<BriefGpsResponse> gpsData,
+        String region,
+        String segmentPaces
 ) {
-    public RecordDetailResponse(Record record) {
-        this(
-                record.getId(),
-                record.getCourseId(),
-                record.getCrewId(),
-                record.getStartTime(),
-                record.getAveragePace(),
-                record.getAverageHeartRate(),
-                record.getDistance(),
-                record.getCadence(),
-                record.getElapsedTime(),
-                record.getAltitudeChange(),
-                record.getRunningShoes(),
-                record.getCalories(),
-                record.getGpsData() != null ? record.getGpsData().toText() : null,
-                record.getMemo()
-        );
-    }
+
 }

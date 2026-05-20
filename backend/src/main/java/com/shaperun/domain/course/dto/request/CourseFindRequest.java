@@ -13,8 +13,6 @@ public class CourseFindRequest {
 
     private String name;
 
-    private Integer difficulty;
-
     private Double distance;
 
     private String sort = "latest";

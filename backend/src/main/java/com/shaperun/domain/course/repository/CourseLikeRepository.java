@@ -7,13 +7,8 @@ import java.util.Optional;
 
 public interface CourseLikeRepository extends JpaRepository<CourseLike, Long> {
 
-    boolean existsByUserIdAndCourse_Id(
-            String userId,
-            Long courseId
-    );
-
-    Optional<CourseLike> findByUserIdAndCourse_Id(
-            String userId,
+    Optional<CourseLike> findByUserIdAndCourseId(
+            Long userId,
             Long courseId
     );
 }

@@ -11,7 +11,8 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.AllArgsConstructor;
-import org.locationtech.jts.geom.LineString;
+import org.locationtech.jts.geom.Point;
+
 import java.time.LocalDateTime;
 
 @Builder
@@ -29,7 +30,7 @@ public class Record {
 
     // --- 외래키 (나중에 객체로 변경될 예정) ---
     @Column(name = "user_id", nullable = false)
-    private String userId;
+    private Long userId;
 
     @Column(name = "course_id")
     private Long courseId;
@@ -38,37 +39,40 @@ public class Record {
     private Long crewId;
 
     // --- 러닝 기록 핵심 데이터 ---
-    @Column(length=255)
+    @Column(length=300)
     private String name;
 
-    @Column(nullable = false)
+    @Column(name = "start_time", nullable = false)
     private LocalDateTime startTime;
 
-    @Column(nullable = false)
+    @Column(name = "average_pace", nullable = false)
     private Integer averagePace; // 초 단위 저장 (예: 330)
 
+    @Column(name = "average_heart_rate")
     private Integer averageHeartRate;
 
     @Column(nullable = false)
     private Double distance;
 
-    private Integer cadence;
-
-    @Column(nullable = false)
+    @Column(name = "elapsed_time", nullable = false)
     private Integer elapsedTime; // 초 단위
 
-    private Double altitudeChange;
-
-    @Column(length = 50)
+    @Column(name = "running_shoes", length = 50)
     private String runningShoes;
 
     @Column(nullable = false)
     private Integer calories;
 
-    @Column(length = 1000)
-    private String memo;
+    @Column(name = "start_point", columnDefinition = "geometry(Point, 4326)", nullable = false)
+    private Point startPoint;
 
-    @Column(columnDefinition = "geometry(LineString, 4326)", nullable = false)
-    private LineString gpsData;
+    @Column(name = "gps_data", nullable = false, columnDefinition = "TEXT")
+    private String gpsData;
 
+    //추가
+    @Column(nullable = false)
+    private String region;
+
+    @Column(name = "segment_paces", columnDefinition = "TEXT")
+    private String segmentPaces;
 }

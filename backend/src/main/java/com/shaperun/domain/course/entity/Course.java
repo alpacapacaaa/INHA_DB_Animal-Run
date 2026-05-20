@@ -12,7 +12,6 @@ import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
-import org.locationtech.jts.geom.LineString;
 import org.locationtech.jts.geom.Point;
 
 @Builder
@@ -29,7 +28,7 @@ public class Course {
     private Long id;
 
     @Column(name = "user_id")
-    private String userId; // 코스 등록자
+    private Long userId; // 코스 등록자
 
     @Column(name = "record_id")
     private Long recordId;
@@ -40,10 +39,13 @@ public class Course {
     @Column(length = 1000)
     private String description;
 
-    @Column(nullable = false)
-    private Double gradeByOfficial;
+    @Column(name = "grade_by_official", nullable = false)
+    @Builder.Default
+    private Double gradeByOfficial = 0.0;
 
-    private Double gradeByUser;
+    @Column(name = "grade_by_user", nullable = false)
+    @Builder.Default
+    private Double gradeByUser = 0.0;
 
     @Column(nullable = false, length = 100)
     private String shape;
@@ -52,23 +54,20 @@ public class Course {
     private String region;
 
     @Column(nullable = false)
-    private Integer difficulty;
-
-    @Column(nullable = false)
     private Double distance;
 
     @Column(nullable = false, columnDefinition = "integer default 0")
     @Builder.Default
     private Integer likes = 0;
 
-    @Column(nullable = false, columnDefinition = "integer default 0")
+    @Column(name = "run_count", nullable = false, columnDefinition = "integer default 0")
     @Builder.Default
     private Integer runCount = 0;
 
-    @Column(nullable = false, columnDefinition = "geometry(LineString, 4326)")
-    private LineString gpsData;
+    @Column(name = "gps_data", nullable = false, columnDefinition = "TEXT")
+    private String gpsData;
 
-    @Column(columnDefinition = "geometry(Point, 4326)")
+    @Column(name = "start_point", nullable = false, columnDefinition = "geometry(Point, 4326)")
     private Point startPoint;
 
     public void increaseLikes() {

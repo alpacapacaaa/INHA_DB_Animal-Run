@@ -17,7 +17,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-@RestController // "이 클래스는 프론트엔드와 JSON 데이터로 소통하는 API 창구야!" 라고 선언
+@RestController
 @RequestMapping("/api/records") // 이 컨트롤러의 기본 주소는 '/api/records'로 시작함
 @RequiredArgsConstructor
 public class RecordController {
@@ -26,7 +26,7 @@ public class RecordController {
 
     // 1. 러닝 기록 저장 API
     @PostMapping
-    public ResponseEntity<String> insertRecord(@RequestBody RecordRequest request) {
+    public ResponseEntity<String> insertRecord(@Valid @RequestBody RecordRequest request) {
         recordService.insertRecord(request);
 
         return ResponseEntity.ok("러닝 기록이 성공적으로 저장되었습니다!");

@@ -3,22 +3,20 @@ package com.shaperun.domain.course.dto.request;
 
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
-import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
 public record CourseReviewUpdateRequest(
 
-        @NotBlank
-        String userId,
+        @NotNull
+        Long userId,
 
         @NotNull
         @Min(1)
         @Max(5)
-        Integer grade,
+        Integer gradeByUser,
 
-        @NotBlank
-        @Size(max = 500)
+        @Size(max = 1000)
         String content
 ) {
 }
