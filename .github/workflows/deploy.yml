@@ -40,10 +40,13 @@ jobs:
           username: ubuntu
           key: ${{ secrets.EC2_KEY }}
           script: |
-            source ~/.bashrc
+            set -a
+            source ~/app.env
+            set +a
             OLD_PID=$(pgrep -f "java.*shaperun")
             if [ -n "$OLD_PID" ]; then
               kill $OLD_PID
               sleep 2
             fi
-            nohup java -jar ~/shaperun-0.0.1-SNAPSHOT.jar > ~/app.log 2>&1 </dev/null &
+            nohup java -jar ~/shaperun-0.0.1-SNAPSHOT.jar > ~/app.log 2>&1 < /dev/null &
+            disown
