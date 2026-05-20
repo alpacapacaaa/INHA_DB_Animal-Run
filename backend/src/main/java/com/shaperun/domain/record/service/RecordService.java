@@ -31,10 +31,12 @@ public class RecordService {
     private final GpsConverter gpsConverter;
     private final RecordRepository recordRepository;
     private final com.shaperun.global.common.RegionFinderByPoint regionFinderByPoint;
+    private final com.shaperun.global.jwt.UserProvider userProvider;
 
     //러닝 기록 저장
     @Transactional
     public void insertRecord(RecordRequest request) {
+        Long userId = userProvider.getUserId();
         LineString gpsData = gpsConverter.convertToLineString(request.gpsData());
         GpsRequest startPoint = request.gpsData().getFirst();
         List<Integer> segmentPaces = calculateQuarterPaces(request.gpsData(), request.distance());
@@ -45,8 +47,8 @@ public class RecordService {
             region = "지역 정보 없음";
         }
 
-        recordRepository.insertRecord(
-                request.userId(),
+        Integer result = recordRepository.insertRecord(
+                userId,
                 request.courseId(),
                 request.crewId(),
                 request.name(),
@@ -63,15 +65,21 @@ public class RecordService {
                 region,
                 segmentPaces.toString()
         );
+
+        if (result == 0) {
+            throw new IllegalArgumentException("기록 저장에 실패했습니다.");
+        }
     }
 
     //periodType에 맞게 기록들 리턴
     @Transactional(readOnly = true)
     public Page<BriefRecordResponse> getUserRecords(BriefRecordRequest request) {
+        Long userId = userProvider.getUserId();
+
         Pageable pageable = PageRequest.of(request.page(), request.size());
 
         if (request.period() == PeriodType.ALL) {
-            Page<BriefRecordProjection> recordPage = recordRepository.findRecordsByUserId(request.userId(), pageable);
+            Page<BriefRecordProjection> recordPage = recordRepository.findRecordsByUserId(userId, pageable);
             return recordPage.map(BriefRecordResponse::new);
         }
 
@@ -88,7 +96,7 @@ public class RecordService {
         }
 
         Page<BriefRecordProjection> recordPage = recordRepository
-            .findRecordsByDate(request.userId(), startDate, now, pageable);
+            .findRecordsByDate(userId, startDate, now, pageable);
 
         return recordPage.map(BriefRecordResponse::new);
     }

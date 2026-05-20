@@ -9,9 +9,6 @@ import jakarta.validation.constraints.Size;
 public record CourseReviewRequest(
 
         @NotNull
-        Long userId,
-
-        @NotNull
         Long courseId,
 
         @NotNull

@@ -9,9 +9,6 @@ import jakarta.validation.constraints.Size;
 public record CourseReviewUpdateRequest(
 
         @NotNull
-        Long userId,
-
-        @NotNull
         @Min(1)
         @Max(5)
         Integer gradeByUser,

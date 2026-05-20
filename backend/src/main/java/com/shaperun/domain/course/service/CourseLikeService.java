@@ -5,6 +5,7 @@ import com.shaperun.domain.course.entity.Course;
 import com.shaperun.domain.course.entity.CourseLike;
 import com.shaperun.domain.course.repository.CourseLikeRepository;
 import com.shaperun.domain.course.repository.CourseRepository;
+import com.shaperun.global.jwt.UserProvider;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -15,9 +16,11 @@ public class CourseLikeService {
 
     private final CourseRepository courseRepository;
     private final CourseLikeRepository courseLikeRepository;
+    private final UserProvider UserProvider;
 
     @Transactional
     public boolean toggleLike(CourseLikeRequest request) {
+        Long userId = UserProvider.getUserId();
 
         Course course = courseRepository.findById(request.courseId())
             .orElseThrow(() ->
@@ -28,7 +31,7 @@ public class CourseLikeService {
             );
 
         return courseLikeRepository.findByUserIdAndCourseId(
-            request.userId(),
+            userId,
             request.courseId()
         ).map(courseLike -> {
             courseLikeRepository.delete(courseLike);
@@ -36,7 +39,7 @@ public class CourseLikeService {
             return false;
         }).orElseGet(() -> {
             CourseLike courseLike = CourseLike.builder()
-                .userId(request.userId())
+                .userId(userId)
                 .course(course)
                 .build();
 

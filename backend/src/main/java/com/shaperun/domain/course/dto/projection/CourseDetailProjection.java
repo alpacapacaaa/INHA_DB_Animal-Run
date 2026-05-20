@@ -1,12 +1,16 @@
 package com.shaperun.domain.course.dto.projection;
 
 public interface CourseDetailProjection {
+    Long getId();
+    Boolean getIsOfficial();
     String getName();
     String getRegion();
     String getGpsData();
     Double getDistance();
-    Double getGradeByUser();
+    Double getDistanceFromUser();
     String getDescription();
-    Double getGradeByOfficial();
+    Integer getLikes();
+    Integer getRunCount();
+    String getCaution();
 
 }
