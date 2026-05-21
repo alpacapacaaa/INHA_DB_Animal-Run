@@ -164,4 +164,13 @@ public interface CourseRepository extends JpaRepository<Course, Long> {
         @Param("latitude") Double latitude,
         @Param("longitude") Double longitude
     );
+
+    //runCount 업데이트
+    @Modifying
+    @Query(value = """
+    UPDATE courses
+    SET run_count = run_count + 1
+    WHERE course_id = :courseId
+    """, nativeQuery = true)
+    void increaseRunCount(@Param("courseId") Long courseId);
 }

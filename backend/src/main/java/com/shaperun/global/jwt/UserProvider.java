@@ -22,7 +22,7 @@ public class UserProvider {
         }
 
         String token = authorization.substring(7);
-        String email = jwtTokenProvider.getUserId(token);
+        String email = jwtTokenProvider.getEmail(token);
 
         User user = userRepository.findByEmail(email)
             .orElseThrow(() ->

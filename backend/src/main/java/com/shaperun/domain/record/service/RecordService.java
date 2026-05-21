@@ -32,6 +32,7 @@ public class RecordService {
     private final RecordRepository recordRepository;
     private final com.shaperun.global.common.RegionFinderByPoint regionFinderByPoint;
     private final com.shaperun.global.jwt.UserProvider userProvider;
+    private final com.shaperun.domain.course.repository.CourseRepository courseRepository;
 
     //러닝 기록 저장
     @Transactional
@@ -68,6 +69,10 @@ public class RecordService {
 
         if (result == 0) {
             throw new IllegalArgumentException("기록 저장에 실패했습니다.");
+        }
+
+        if (request.courseId() != null) {
+            courseRepository.increaseRunCount(request.courseId());
         }
     }
 

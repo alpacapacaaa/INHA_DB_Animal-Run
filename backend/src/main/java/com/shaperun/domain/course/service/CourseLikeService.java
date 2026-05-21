@@ -1,6 +1,5 @@
 package com.shaperun.domain.course.service;
 
-import com.shaperun.domain.course.dto.request.CourseLikeRequest;
 import com.shaperun.domain.course.entity.Course;
 import com.shaperun.domain.course.entity.CourseLike;
 import com.shaperun.domain.course.repository.CourseLikeRepository;
@@ -19,20 +18,20 @@ public class CourseLikeService {
     private final UserProvider UserProvider;
 
     @Transactional
-    public boolean toggleLike(CourseLikeRequest request) {
+    public boolean toggleLike(Long courseId) {
         Long userId = UserProvider.getUserId();
 
-        Course course = courseRepository.findById(request.courseId())
+        Course course = courseRepository.findById(courseId)
             .orElseThrow(() ->
                 new IllegalArgumentException(
                     "존재하지 않는 코스입니다. ID: "
-                        + request.courseId()
+                        + courseId
                 )
             );
 
         return courseLikeRepository.findByUserIdAndCourseId(
             userId,
-            request.courseId()
+            courseId
         ).map(courseLike -> {
             courseLikeRepository.delete(courseLike);
             course.decreaseLikes();
