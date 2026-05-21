@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, AppState, StyleSheet, Text, TouchableOpacity, Vibration, View } from 'react-native';
+import { Alert, AppState, StyleSheet, Text, TouchableOpacity, Vibration, View, useWindowDimensions } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Location from 'expo-location';
@@ -71,7 +71,9 @@ export default function RunScreen({ route, navigation }: Props) {
   const [currentCoord, setCurrentCoord] = useState(defaultCoord);
   const [trailCoords, setTrailCoords] = useState<{ latitude: number; longitude: number }[]>([]);
   const [offRoute, setOffRoute] = useState(false);
+  const { height: screenHeight } = useWindowDimensions();
   const mapRef = useRef<MapView | null>(null);
+  const sheetHeightRef = useRef(0);
   const offRouteRef = useRef(false);
   const gpsTrailRef = useRef<{ latitude: number; longitude: number; timestamp: string }[]>([]);
   const distanceRef = useRef(0);
@@ -96,10 +98,10 @@ export default function RunScreen({ route, navigation }: Props) {
         const coord = { latitude: pos.coords.latitude, longitude: pos.coords.longitude };
         setCurrentCoord(coord);
         setGpsLabel('GPS 연결됨');
-        mapRef.current?.animateToRegion({ ...coord, latitudeDelta: 0.014, longitudeDelta: 0.014 }, 600);
+        animateToUser(coord);
       } catch { /* 위치 불러오기 실패 시 기본값 유지 */ }
     })();
-  }, []);
+  }, [animateToUser]);
 
   // 벽시계 기반 경과 시간 (백그라운드 복귀 후에도 정확)
   const startTimestampRef = useRef(0);
@@ -153,6 +155,20 @@ export default function RunScreen({ route, navigation }: Props) {
       setCurrentCoord({ latitude: last.latitude, longitude: last.longitude });
     } catch { /* 버퍼 없으면 무시 */ }
   }, []);
+
+  // sheet를 제외한 가시 영역 중앙으로 지도 이동
+  const animateToUser = useCallback((coord: { latitude: number; longitude: number }) => {
+    const LAT_DELTA = 0.014;
+    const latOffset = sheetHeightRef.current > 0
+      ? (sheetHeightRef.current / 2) * (LAT_DELTA / screenHeight)
+      : 0;
+    mapRef.current?.animateToRegion({
+      latitude: coord.latitude - latOffset,
+      longitude: coord.longitude,
+      latitudeDelta: LAT_DELTA,
+      longitudeDelta: 0.014,
+    }, 600);
+  }, [screenHeight]);
 
   // 포그라운드 복귀 감지
   useEffect(() => {
@@ -212,7 +228,7 @@ export default function RunScreen({ route, navigation }: Props) {
           setOffRoute(isOff);
         }
         setGpsLabel('GPS 연결됨');
-        mapRef.current?.animateToRegion({ ...coord, latitudeDelta: 0.014, longitudeDelta: 0.014 }, 600);
+        animateToUser(coord);
       },
     ).then((s) => { sub = s; }).catch(() => setGpsLabel('GPS 오류'));
 
@@ -220,7 +236,7 @@ export default function RunScreen({ route, navigation }: Props) {
       alive = false;
       sub?.remove();
     };
-  }, [hasForegroundPermission, runState, course?.routeCoordinates]);
+  }, [hasForegroundPermission, runState, course?.routeCoordinates, animateToUser]);
 
   const formatTime = (sec: number) => {
     const h = Math.floor(sec / 3600);
@@ -239,7 +255,7 @@ export default function RunScreen({ route, navigation }: Props) {
       const coord = { latitude: pos.coords.latitude, longitude: pos.coords.longitude };
       setCurrentCoord(coord);
       setGpsLabel('GPS 연결됨');
-      mapRef.current?.animateToRegion({ ...coord, latitudeDelta: 0.014, longitudeDelta: 0.014 }, 600);
+      animateToUser(coord);
     } catch { setGpsLabel('위치 불러오기 실패'); }
   };
 
@@ -405,7 +421,10 @@ export default function RunScreen({ route, navigation }: Props) {
       )}
 
       {/* 하단 시트 */}
-      <View style={[styles.sheet, { paddingBottom: insets.bottom + 24 }]}>
+      <View
+        style={[styles.sheet, { paddingBottom: insets.bottom + 12 }]}
+        onLayout={(e) => { sheetHeightRef.current = e.nativeEvent.layout.height; }}
+      >
         <View style={styles.handle} />
 
         {runState === 'ready' ? (
@@ -552,12 +571,12 @@ const styles = StyleSheet.create({
   offRouteBadgeText: { fontSize: 12, fontWeight: '700', color: '#CC8800' },
 
   // 시트
-  sheet: { position: 'absolute', bottom: 0, left: 0, right: 0, backgroundColor: '#fff', borderTopLeftRadius: 28, borderTopRightRadius: 28, paddingHorizontal: 22, paddingTop: 10 },
-  handle: { width: 40, height: 5, borderRadius: 999, backgroundColor: colors.line, alignSelf: 'center', marginBottom: 18 },
+  sheet: { position: 'absolute', bottom: 0, left: 0, right: 0, backgroundColor: '#fff', borderTopLeftRadius: 28, borderTopRightRadius: 28, paddingHorizontal: 22, paddingTop: 6 },
+  handle: { width: 40, height: 5, borderRadius: 999, backgroundColor: colors.line, alignSelf: 'center', marginBottom: 10 },
 
   // 시작 전
-  eyebrow: { fontSize: 13, fontWeight: '800', color: colors.subtext, marginBottom: 14, letterSpacing: 0.3 },
-  courseCard: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: colors.mutedCard, borderRadius: 16, padding: 14, marginBottom: 12 },
+  eyebrow: { fontSize: 13, fontWeight: '800', color: colors.subtext, marginBottom: 8, letterSpacing: 0.3 },
+  courseCard: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: colors.mutedCard, borderRadius: 16, padding: 14, marginBottom: 8 },
   courseCardBody: { flex: 1, gap: 4 },
   courseCardName: { fontSize: 16, fontWeight: '800', color: colors.text },
   courseCardMeta: { fontSize: 13, color: colors.subtext, fontWeight: '500' },
@@ -567,7 +586,7 @@ const styles = StyleSheet.create({
   courseTypePillText: { fontSize: 12, fontWeight: '700' },
   officialPillText: { color: '#1D4ED8' },
   userPillText: { color: '#6B7280' },
-  freeRunCard: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: colors.mutedCard, borderRadius: 16, padding: 14, marginBottom: 12 },
+  freeRunCard: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: colors.mutedCard, borderRadius: 16, padding: 14, marginBottom: 8 },
   freeRunTitle: { fontSize: 15, fontWeight: '700', color: colors.text },
   freeRunSub: { fontSize: 12, color: colors.subtext, marginTop: 2 },
   distToStartRow: { flexDirection: 'row', alignItems: 'center', gap: 7, backgroundColor: '#E8F7ED', borderRadius: 12, paddingHorizontal: 14, paddingVertical: 11, marginBottom: 10 },
@@ -575,8 +594,8 @@ const styles = StyleSheet.create({
   distToStartValue: { fontWeight: '900' },
   permissionBtn: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#E8F5EC', borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12, marginBottom: 12 },
   permissionBtnText: { fontSize: 14, fontWeight: '700', color: colors.accentDeep },
-  startBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: 17, backgroundColor: colors.primary, paddingVertical: 17 },
-  startBtnText: { fontSize: 16, fontWeight: '900', color: colors.card },
+  startBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: 17, backgroundColor: colors.primary, paddingVertical: 13 },
+  startBtnText: { fontSize: 14, fontWeight: '900', color: colors.card },
 
   // 달리는 중
   runHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 },
@@ -585,11 +604,11 @@ const styles = StyleSheet.create({
   statusDotPaused: { backgroundColor: '#FF9500' },
   runStatusText: { fontSize: 13, fontWeight: '800', color: colors.subtext },
   gpsStatus: { fontSize: 12, fontWeight: '600', color: colors.accentDeep },
-  bigDistance: { fontSize: 68, fontWeight: '900', letterSpacing: -3, color: colors.text, lineHeight: 74 },
-  bigDistanceUnit: { fontSize: 14, fontWeight: '600', color: colors.subtext, marginBottom: 14 },
-  metricsRow: { flexDirection: 'row', alignItems: 'center', borderTopWidth: StyleSheet.hairlineWidth, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.line, paddingVertical: 14, marginBottom: 14 },
-  metric: { flex: 1, alignItems: 'center', gap: 4 },
-  metricValue: { fontSize: 20, fontWeight: '900', color: colors.text },
+  bigDistance: { fontSize: 46, fontWeight: '900', letterSpacing: -3, color: colors.text, lineHeight: 52 },
+  bigDistanceUnit: { fontSize: 12, fontWeight: '600', color: colors.subtext, marginBottom: 8 },
+  metricsRow: { flexDirection: 'row', alignItems: 'center', borderTopWidth: StyleSheet.hairlineWidth, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.line, paddingVertical: 9, marginBottom: 9 },
+  metric: { flex: 1, alignItems: 'center', gap: 3 },
+  metricValue: { fontSize: 17, fontWeight: '900', color: colors.text },
   metricLabel: { fontSize: 11, fontWeight: '600', color: colors.subtext },
   metricDivider: { width: StyleSheet.hairlineWidth, height: 32, backgroundColor: colors.line },
   progressSection: { gap: 8, marginBottom: 16 },
@@ -599,10 +618,10 @@ const styles = StyleSheet.create({
   progressTrack: { height: 6, borderRadius: 999, backgroundColor: colors.mutedCard, overflow: 'hidden' },
   progressFill: { height: 6, borderRadius: 999, backgroundColor: colors.accent },
   actionRow: { flexDirection: 'row', gap: 10 },
-  pauseBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, borderRadius: 17, backgroundColor: '#F0F1F3', paddingVertical: 16 },
+  pauseBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, borderRadius: 17, backgroundColor: '#F0F1F3', paddingVertical: 11 },
   resumeBtn: { backgroundColor: colors.accent },
-  pauseBtnText: { fontSize: 15, fontWeight: '900', color: colors.text },
+  pauseBtnText: { fontSize: 13, fontWeight: '900', color: colors.text },
   resumeBtnText: { color: colors.primary },
-  completeBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, borderRadius: 17, backgroundColor: colors.primary, paddingVertical: 16 },
-  completeBtnText: { fontSize: 15, fontWeight: '900', color: colors.card },
+  completeBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, borderRadius: 17, backgroundColor: colors.primary, paddingVertical: 11 },
+  completeBtnText: { fontSize: 13, fontWeight: '900', color: colors.card },
 });
