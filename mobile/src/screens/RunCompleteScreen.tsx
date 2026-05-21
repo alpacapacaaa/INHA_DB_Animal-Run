@@ -1,13 +1,17 @@
+import { useEffect, useState } from 'react';
 import { ScrollView, Share, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import MapView, { Polyline } from 'react-native-maps';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { getCourseById, getShoeAccent, mockShoes } from '../data/mockData';
+import { addShoeDistance, getShoes } from '../api/shoes';
 import { colors } from '../theme';
 import { formatDistance, formatDuration, formatPaceSeconds, parseRecordDateTime } from '../lib/format';
+import type { RunningShoe } from '../types';
 import type { RunStackScreenProps } from '../navigation/types';
 
 type Props = RunStackScreenProps<'RunComplete'>;
+
+const SHOE_ACCENTS = ['#2563EB', '#FB7185', '#059669', '#F59E0B', '#8B5CF6'];
 
 function routeRegion(coords: { latitude: number; longitude: number }[]) {
   if (!coords.length) return undefined;
@@ -23,12 +27,25 @@ function routeRegion(coords: { latitude: number; longitude: number }[]) {
 }
 
 export default function RunCompleteScreen({ route, navigation }: Props) {
-  const { record, courseId } = route.params;
-  const course = courseId ? getCourseById(courseId) : undefined;
-  const shoe = mockShoes[0];
-  const shoeAccent = getShoeAccent(0);
+  const { record, course } = route.params;
+  const [shoe, setShoe] = useState<RunningShoe | undefined>(undefined);
+  const [shoeAccent, setShoeAccent] = useState(SHOE_ACCENTS[0]);
   const insets = useSafeAreaInsets();
-  const region = course?.routeCoordinates?.length ? routeRegion(course.routeCoordinates) : undefined;
+
+  useEffect(() => {
+    getShoes().then((list) => {
+      if (list.length > 0) {
+        setShoe(list[0]);
+        setShoeAccent(SHOE_ACCENTS[0 % SHOE_ACCENTS.length]);
+        void addShoeDistance(list[0].id, record.distance).catch(() => { /* no-op */ });
+      }
+    }).catch(() => { /* no shoes */ });
+  }, []);
+
+  const trailCoords = (record.gpsData ?? []).map((p) => ({ latitude: p.latitude, longitude: p.longitude }));
+  const guideCoords = course?.routeCoordinates ?? [];
+  const displayCoords = trailCoords.length > 0 ? trailCoords : guideCoords;
+  const region = displayCoords.length ? routeRegion(displayCoords) : undefined;
   const { date: recordDate, time: recordTime } = parseRecordDateTime(record.startTime);
 
   const maxPace = record.segmentPaces?.length ? Math.max(...record.segmentPaces) : 0;
@@ -108,10 +125,19 @@ export default function RunCompleteScreen({ route, navigation }: Props) {
               rotateEnabled={false}
               pointerEvents="none"
             >
+              {guideCoords.length > 1 && trailCoords.length > 0 && (
+                <Polyline
+                  coordinates={guideCoords}
+                  strokeColor={course?.isOfficial ? 'rgba(0,122,255,0.3)' : 'rgba(52,211,153,0.3)'}
+                  strokeWidth={5}
+                  lineCap="round"
+                  lineJoin="round"
+                />
+              )}
               <Polyline
-                coordinates={course!.routeCoordinates}
+                coordinates={displayCoords}
                 strokeColor={course?.isOfficial ? '#007AFF' : colors.accent}
-                strokeWidth={5}
+                strokeWidth={4}
                 lineCap="round"
                 lineJoin="round"
               />
@@ -211,7 +237,22 @@ export default function RunCompleteScreen({ route, navigation }: Props) {
           <Text style={styles.primaryBtnText}>기록 확인하기</Text>
         </TouchableOpacity>
         <View style={styles.actionRow}>
-          {!course && (
+          {course ? (
+            <TouchableOpacity
+              style={styles.secondaryBtn}
+              onPress={() => {
+                navigation.getParent()?.navigate('Course', {
+                  screen: 'CourseDetail',
+                  params: { courseId: course.id, course },
+                } as never);
+                navigation.replace('RunTracker', {});
+              }}
+              activeOpacity={0.82}
+            >
+              <Ionicons name="star-outline" size={18} color={colors.text} />
+              <Text style={styles.secondaryBtnText}>리뷰 남기기</Text>
+            </TouchableOpacity>
+          ) : (
             <TouchableOpacity
               style={styles.secondaryBtn}
               onPress={() => navigation.navigate('CreateCourse', { record })}

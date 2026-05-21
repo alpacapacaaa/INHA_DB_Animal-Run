@@ -39,7 +39,7 @@ export default function CreateCourseScreen({ route, navigation }: Props) {
         name: name.trim(),
         shape: shape.trim(),
         description: description.trim() || '사용자가 직접 달리고 등록한 코스예요.',
-        difficulty,
+        caution: caution.trim() || undefined,
       });
       showToast('코스가 등록됐어요!');
       navigation.getParent()?.navigate('Course' as never);

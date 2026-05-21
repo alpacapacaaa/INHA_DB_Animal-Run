@@ -14,7 +14,7 @@ export type CourseStackParamList = {
 
 export type RunStackParamList = {
   RunTracker: { courseId?: number; course?: import('../types').Course };
-  RunComplete: { record: RunRecord; courseId?: number };
+  RunComplete: { record: RunRecord; course?: import('../types').Course };
   CreateCourse: { record: RunRecord };
 };
 

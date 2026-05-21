@@ -1,11 +1,13 @@
-import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { ActivityIndicator, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import MapView, { Polyline } from 'react-native-maps';
 import { Ionicons } from '@expo/vector-icons';
 import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { getCourseById } from '../data/mockData';
+import { getRecordById } from '../api/records';
 import { colors } from '../theme';
 import { formatDistance, formatDuration, formatPaceSeconds } from '../lib/format';
+import type { RunRecord } from '../types';
 import type { HistoryStackScreenProps, MainTabParamList } from '../navigation/types';
 
 function routeRegion(coords: { latitude: number; longitude: number }[]) {
@@ -27,11 +29,31 @@ export default function RecordDetailScreen({ route, navigation }: Props) {
   const { record } = route.params;
   const insets = useSafeAreaInsets();
   const parentNavigator = navigation.getParent<BottomTabNavigationProp<MainTabParamList>>();
-  const course = record.courseId ? getCourseById(record.courseId) : undefined;
-  const region = course?.routeCoordinates?.length ? routeRegion(course.routeCoordinates) : undefined;
-  const maxPace = record.segmentPaces?.length ? Math.max(...record.segmentPaces) : 0;
-  const minPace = record.segmentPaces?.length ? Math.min(...record.segmentPaces) : 0;
+
+  const [fullRecord, setFullRecord] = useState<RunRecord>(record);
+  const [loading, setLoading] = useState(!record.gpsData);
+
+  useEffect(() => {
+    if (record.gpsData) return;
+    setLoading(true);
+    getRecordById(record.id).then((r) => {
+      if (r) setFullRecord(r);
+    }).finally(() => setLoading(false));
+  }, [record.id]);
+
+  const coords = (fullRecord.gpsData ?? []).map((p) => ({ latitude: p.latitude, longitude: p.longitude }));
+  const region = coords.length ? routeRegion(coords) : undefined;
+  const maxPace = fullRecord.segmentPaces?.length ? Math.max(...fullRecord.segmentPaces) : 0;
+  const minPace = fullRecord.segmentPaces?.length ? Math.min(...fullRecord.segmentPaces) : 0;
   const paceRange = maxPace - minPace || 0.01;
+
+  if (loading) {
+    return (
+      <View style={{ flex: 1, backgroundColor: colors.card, alignItems: 'center', justifyContent: 'center' }}>
+        <ActivityIndicator size="large" color={colors.primary} />
+      </View>
+    );
+  }
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={[styles.content, { paddingTop: insets.top + 18 }]} showsVerticalScrollIndicator={false}>
@@ -47,26 +69,28 @@ export default function RecordDetailScreen({ route, navigation }: Props) {
 
       <View style={styles.heroSummary}>
         <View style={styles.heroMeta}>
-          <Text style={styles.heroDate}>{record.startTime.split('T')[0]}</Text>
-          <Text style={styles.heroTime}>{record.startTime.split('T')[1]?.slice(0, 5)} 출발</Text>
+          <Text style={styles.heroDate}>{fullRecord.startTime.split('T')[0]}</Text>
+          <Text style={styles.heroTime}>{fullRecord.startTime.split('T')[1]?.slice(0, 5)} 출발</Text>
         </View>
-        <Text style={styles.heroPrimary}>{formatDistance(record.distance)}km</Text>
+        <Text style={styles.heroPrimary}>{formatDistance(fullRecord.distance)}km</Text>
         <Text style={styles.heroSecondary}>
-          {formatDuration(record.elapsedTime)} · 평균 {formatPaceSeconds(record.averagePace)}
+          {formatDuration(fullRecord.elapsedTime)} · 평균 {formatPaceSeconds(fullRecord.averagePace)}
         </Text>
         <View style={styles.heroStatRow}>
           <View style={styles.heroStat}>
-            <Text style={styles.heroStatValue}>{formatPaceSeconds(record.fastestPace ?? 0)}</Text>
+            <Text style={styles.heroStatValue}>
+              {formatPaceSeconds(fullRecord.fastestPace ?? (minPace > 0 ? minPace : 0))}
+            </Text>
             <Text style={styles.heroStatLabel}>최고 페이스</Text>
           </View>
           <View style={styles.heroStatDivider} />
           <View style={styles.heroStat}>
-            <Text style={styles.heroStatValue}>{record.calories}</Text>
+            <Text style={styles.heroStatValue}>{fullRecord.calories}</Text>
             <Text style={styles.heroStatLabel}>kcal</Text>
           </View>
           <View style={styles.heroStatDivider} />
           <View style={styles.heroStat}>
-            <Text style={styles.heroStatValue}>{record.district ?? '-'}</Text>
+            <Text style={styles.heroStatValue}>{fullRecord.district ?? '-'}</Text>
             <Text style={styles.heroStatLabel}>지역</Text>
           </View>
         </View>
@@ -88,8 +112,8 @@ export default function RecordDetailScreen({ route, navigation }: Props) {
               pointerEvents="none"
             >
               <Polyline
-                coordinates={course!.routeCoordinates}
-                strokeColor={course?.isOfficial ? '#007AFF' : colors.accent}
+                coordinates={coords}
+                strokeColor={colors.accent}
                 strokeWidth={5}
                 lineCap="round"
                 lineJoin="round"
@@ -103,9 +127,9 @@ export default function RecordDetailScreen({ route, navigation }: Props) {
           )}
           <View style={styles.routeOverlay}>
             <Text style={styles.routeOverlayName} numberOfLines={1}>
-              {record.courseName ?? '자유 달리기'}
+              {fullRecord.courseName ?? '자유 달리기'}
             </Text>
-            {record.district ? <Text style={styles.routeOverlayMeta}>{record.district}</Text> : null}
+            {fullRecord.district ? <Text style={styles.routeOverlayMeta}>{fullRecord.district}</Text> : null}
           </View>
         </View>
       </View>
@@ -114,10 +138,10 @@ export default function RecordDetailScreen({ route, navigation }: Props) {
       <View style={styles.section}>
         <View style={styles.sectionHeader}>
           <Text style={styles.sectionTitle}>구간별 페이스</Text>
-          <Text style={styles.sectionCaption}>{record.segmentPaces?.length ?? 0}개 구간</Text>
+          <Text style={styles.sectionCaption}>{fullRecord.segmentPaces?.length ?? 0}개 구간</Text>
         </View>
         <View style={styles.segmentList}>
-          {(record.segmentPaces ?? []).map((pace, index) => {
+          {(fullRecord.segmentPaces ?? []).map((pace, index) => {
             const barWidth = 20 + (1 - (pace - minPace) / paceRange) * 80;
             const isFastest = pace === minPace;
             const isSlowest = pace === maxPace;
@@ -143,23 +167,15 @@ export default function RecordDetailScreen({ route, navigation }: Props) {
         </View>
       </View>
 
-      {record.memo ? (
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>메모</Text>
-          <View style={styles.reviewCard}>
-            <Text style={styles.reviewText}>{record.memo}</Text>
-          </View>
-        </View>
-      ) : null}
 
-      {!record.courseId && (
+      {!fullRecord.courseId && (
         <TouchableOpacity
           style={styles.registerBtn}
           activeOpacity={0.85}
           onPress={() =>
             parentNavigator?.navigate('Run', {
               screen: 'CreateCourse',
-              params: { record },
+              params: { record: fullRecord },
             })
           }
         >

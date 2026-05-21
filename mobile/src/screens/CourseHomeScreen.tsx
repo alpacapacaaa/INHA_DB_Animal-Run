@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
   Image,
   ImageBackground,
+  Linking,
   Modal,
   Pressable,
   ScrollView,
@@ -15,6 +16,8 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import MapView, { Marker, Polyline } from 'react-native-maps';
+import * as Location from 'expo-location';
 import { fetchCourses } from '../api/courses';
 import { colors } from '../theme';
 import { difficultyLabel, formatDistance } from '../lib/format';
@@ -23,6 +26,22 @@ import type { CourseStackScreenProps } from '../navigation/types';
 
 type Props = CourseStackScreenProps<'CourseHome'>;
 type SortType = 'likes' | 'distance';
+
+const MAP_SEOUL = { latitude: 37.5665, longitude: 126.9780, latitudeDelta: 0.15, longitudeDelta: 0.15 };
+
+function haversineKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
+  const R = 6371;
+  const dLat = (lat2 - lat1) * (Math.PI / 180);
+  const dLon = (lon2 - lon1) * (Math.PI / 180);
+  const a = Math.sin(dLat / 2) ** 2 + Math.cos(lat1 * (Math.PI / 180)) * Math.cos(lat2 * (Math.PI / 180)) * Math.sin(dLon / 2) ** 2;
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+function formatDistToStart(from: { latitude: number; longitude: number } | null, to: { latitude: number; longitude: number } | undefined): string | null {
+  if (!from || !to) return null;
+  const d = haversineKm(from.latitude, from.longitude, to.latitude, to.longitude);
+  return d < 1 ? `${Math.round(d * 1000)}m` : `${d.toFixed(1)}km`;
+}
 type RecommendType = 'all' | 'nearby3' | 'nearby5' | 'nearby10' | 'likes500' | 'likes1000' | 'likes2000' | 'easy';
 type CreatorType = 'all' | 'official' | 'user';
 type FilterSheet = 'area' | 'recommend' | null;
@@ -182,6 +201,24 @@ export default function CourseHomeScreen({ navigation }: Props) {
   const [filterSheet, setFilterSheet] = useState<FilterSheet>(null);
   const [searchModalVisible, setSearchModalVisible] = useState(false);
   const [searchDraft, setSearchDraft] = useState('');
+  const [viewMode, setViewMode] = useState<'list' | 'map'>('list');
+  const [selectedMapCourse, setSelectedMapCourse] = useState<Course | null>(null);
+  const [userLocation, setUserLocation] = useState<{ latitude: number; longitude: number } | null>(null);
+  const mapRef = useRef<MapView | null>(null);
+
+  useEffect(() => {
+    if (viewMode !== 'map') return;
+    void (async () => {
+      const { status } = await Location.requestForegroundPermissionsAsync();
+      if (status !== 'granted') return;
+      try {
+        const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+        const coord = { latitude: pos.coords.latitude, longitude: pos.coords.longitude };
+        setUserLocation(coord);
+        mapRef.current?.animateToRegion({ ...coord, latitudeDelta: 0.12, longitudeDelta: 0.12 }, 800);
+      } catch { /* 위치 사용 불가 시 서울 기본값 유지 */ }
+    })();
+  }, [viewMode]);
 
   const loadCourses = useCallback(async () => {
     try {
@@ -246,6 +283,18 @@ export default function CourseHomeScreen({ navigation }: Props) {
     navigation.navigate('CourseDetail', { courseId: course.id, course });
   };
 
+  const handleNavigate = async (course: Course) => {
+    const dest = course.routeCoordinates[0];
+    if (!dest) return;
+    const kakaoUrl = `kakaomap://route?ep=${dest.latitude},${dest.longitude}&by=FOOT`;
+    const canKakao = await Linking.canOpenURL(kakaoUrl).catch(() => false);
+    if (canKakao) {
+      await Linking.openURL(kakaoUrl);
+    } else {
+      await Linking.openURL(`maps://maps.apple.com/?daddr=${dest.latitude},${dest.longitude}&dirflg=w`);
+    }
+  };
+
   const openSearch = () => {
     setSearchDraft(search);
     setSearchModalVisible(true);
@@ -280,16 +329,122 @@ export default function CourseHomeScreen({ navigation }: Props) {
 
   return (
     <>
-      <ScrollView
-        style={styles.container}
-        contentContainerStyle={[styles.content, { paddingTop: insets.top + 20 }]}
-        keyboardShouldPersistTaps="handled"
-        showsVerticalScrollIndicator={false}
-      >
-      <View style={styles.header}>
-        <View>
-          <Text style={styles.pageTitle}>코스</Text>
+      {viewMode === 'map' ? (
+        <View style={{ flex: 1 }}>
+          <MapView
+            ref={mapRef}
+            style={StyleSheet.absoluteFillObject}
+            initialRegion={MAP_SEOUL}
+            showsUserLocation
+            showsMyLocationButton={false}
+          >
+            {visibleCourses.map((course) =>
+              course.routeCoordinates.length > 0 ? (
+                <Marker
+                  key={course.id}
+                  coordinate={course.routeCoordinates[0]}
+                  onPress={() => setSelectedMapCourse(course)}
+                >
+                  <CourseMapMarker
+                    name={course.name}
+                    selected={selectedMapCourse?.id === course.id}
+                    isOfficial={course.isOfficial}
+                  />
+                </Marker>
+              ) : null,
+            )}
+            {selectedMapCourse && selectedMapCourse.routeCoordinates.length > 1 && (
+              <Polyline
+                coordinates={selectedMapCourse.routeCoordinates}
+                strokeColor={selectedMapCourse.isOfficial ? '#007AFF' : colors.accent}
+                strokeWidth={4}
+                lineCap="round"
+                lineJoin="round"
+              />
+            )}
+          </MapView>
+
+          <View style={[styles.mapTopBar, { top: insets.top + 12 }]}>
+            <TouchableOpacity
+              style={styles.mapTopBtn}
+              onPress={() => { setViewMode('list'); setSelectedMapCourse(null); }}
+            >
+              <Ionicons name="list-outline" size={20} color={colors.text} />
+            </TouchableOpacity>
+            <View style={styles.mapTopTitle}>
+              <Text style={styles.mapTopTitleText} numberOfLines={1}>
+                코스 지도 · {visibleCourses.length}개
+              </Text>
+            </View>
+            <TouchableOpacity style={styles.mapTopBtn} onPress={openSearch}>
+              <Ionicons name="search-outline" size={20} color={colors.text} />
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.mapTopBtn}
+              onPress={() => {
+                if (userLocation) {
+                  mapRef.current?.animateToRegion({ ...userLocation, latitudeDelta: 0.05, longitudeDelta: 0.05 }, 600);
+                }
+              }}
+            >
+              <Ionicons name="locate" size={20} color={userLocation ? colors.accent : colors.subtext} />
+            </TouchableOpacity>
+          </View>
+
+          {selectedMapCourse && (
+            <View style={[styles.mapCourseCard, { paddingBottom: insets.bottom + 16 }]}>
+              <View style={styles.mapCourseCardHeader}>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.mapCourseName} numberOfLines={1}>{selectedMapCourse.name}</Text>
+                  <Text style={styles.mapCourseMeta}>{getCourseMeta(selectedMapCourse)}</Text>
+                </View>
+                <TouchableOpacity style={styles.mapCourseClose} onPress={() => setSelectedMapCourse(null)}>
+                  <Ionicons name="close" size={20} color={colors.text} />
+                </TouchableOpacity>
+              </View>
+              <View style={styles.mapCourseStats}>
+                <InfoPill icon="walk-outline" text={`${formatDistance(selectedMapCourse.distance)}km`} />
+                <InfoPill icon="heart-outline" text={selectedMapCourse.likes.toLocaleString()} />
+                {formatDistToStart(userLocation, selectedMapCourse.routeCoordinates[0]) ? (
+                  <InfoPill
+                    icon="navigate-outline"
+                    text={`출발지 ${formatDistToStart(userLocation, selectedMapCourse.routeCoordinates[0])!}`}
+                  />
+                ) : null}
+              </View>
+              <View style={styles.mapCourseBtnRow}>
+                <TouchableOpacity
+                  style={styles.mapNavBtn}
+                  activeOpacity={0.85}
+                  onPress={() => { void handleNavigate(selectedMapCourse); }}
+                >
+                  <Ionicons name="navigate" size={16} color={colors.accentDeep} />
+                  <Text style={styles.mapNavBtnText}>길안내</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={styles.mapCourseBtn}
+                  activeOpacity={0.85}
+                  onPress={() => goToCourse(selectedMapCourse)}
+                >
+                  <Text style={styles.mapCourseBtnText}>코스 상세보기</Text>
+                  <Ionicons name="chevron-forward" size={16} color={colors.card} />
+                </TouchableOpacity>
+              </View>
+            </View>
+          )}
         </View>
+      ) : (
+        <ScrollView
+          style={styles.container}
+          contentContainerStyle={[styles.content, { paddingTop: insets.top + 20 }]}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+        >
+      <View style={styles.header}>
+        <Text style={styles.pageTitle}>코스</Text>
+        <TouchableOpacity style={styles.viewToggleBtn} activeOpacity={0.78} onPress={() => setViewMode('map')}>
+          <Ionicons name="map-outline" size={20} color={colors.text} />
+        </TouchableOpacity>
       </View>
 
       {featuredCourse && <TouchableOpacity activeOpacity={0.9} onPress={() => goToCourse(featuredCourse)}>
@@ -384,11 +539,13 @@ export default function CourseHomeScreen({ navigation }: Props) {
               course={course}
               onPress={() => goToCourse(course)}
               onReport={() => handleReport(course)}
+              userLocation={userLocation}
             />
           ))}
         </View>
       )}
       </ScrollView>
+      )}
 
       <FilterSheetModal
         visible={filterSheet !== null}
@@ -457,11 +614,17 @@ function CourseCard({
   course,
   onPress,
   onReport,
+  userLocation,
 }: {
   course: Course;
   onPress: () => void;
   onReport: () => void;
+  userLocation?: { latitude: number; longitude: number } | null;
 }) {
+  const distLabel = userLocation && course.routeCoordinates[0]
+    ? haversineKm(userLocation.latitude, userLocation.longitude, course.routeCoordinates[0].latitude, course.routeCoordinates[0].longitude).toFixed(1)
+    : course.nearbyDistanceKm.toFixed(1);
+
   return (
     <TouchableOpacity style={styles.courseCard} activeOpacity={0.86} onPress={onPress}>
       {course.coverImageUrl ? (
@@ -475,7 +638,9 @@ function CourseCard({
             <View style={styles.courseTitleRow}>
               <Text numberOfLines={1} style={styles.courseName}>{course.name}</Text>
             </View>
-            <Text style={styles.courseMeta} numberOfLines={1}>{getCourseMeta(course)}</Text>
+            <Text style={styles.courseMeta} numberOfLines={1}>
+              {course.region} {course.district} · 내 위치 {distLabel}km
+            </Text>
           </View>
         </View>
 
@@ -512,6 +677,16 @@ function InfoPill({
     <View style={styles.infoPill}>
       <Ionicons name={icon} size={13} color={colors.subtext} />
       <Text style={styles.infoPillText}>{text}</Text>
+    </View>
+  );
+}
+
+function CourseMapMarker({ name, selected, isOfficial }: { name: string; selected: boolean; isOfficial: boolean }) {
+  return (
+    <View style={[styles.mapMarker, selected && styles.mapMarkerSelected, isOfficial && styles.mapMarkerOfficial]}>
+      <Text style={[styles.mapMarkerText, selected && styles.mapMarkerTextSelected]} numberOfLines={1}>
+        {name}
+      </Text>
     </View>
   );
 }
@@ -756,9 +931,148 @@ const styles = StyleSheet.create({
   },
   header: {
     flexDirection: 'row',
-    alignItems: 'flex-end',
+    alignItems: 'center',
     justifyContent: 'space-between',
     marginBottom: 18,
+  },
+  viewToggleBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 13,
+    backgroundColor: colors.mutedCard,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  // 지도 모드
+  mapTopBar: {
+    position: 'absolute',
+    left: 16,
+    right: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  mapTopBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 14,
+    backgroundColor: 'rgba(255,255,255,0.94)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  mapTopTitle: {
+    flex: 1,
+    borderRadius: 14,
+    backgroundColor: 'rgba(255,255,255,0.94)',
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+  },
+  mapTopTitleText: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: colors.text,
+    textAlign: 'center',
+  },
+  mapMarker: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 999,
+    backgroundColor: 'rgba(255,255,255,0.95)',
+    borderWidth: 1.5,
+    borderColor: colors.line,
+    maxWidth: 130,
+  },
+  mapMarkerSelected: {
+    backgroundColor: colors.accent,
+    borderColor: colors.accentDeep,
+  },
+  mapMarkerOfficial: {
+    borderColor: '#007AFF',
+  },
+  mapMarkerText: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: colors.text,
+  },
+  mapMarkerTextSelected: {
+    color: '#fff',
+  },
+  mapCourseCard: {
+    position: 'absolute',
+    bottom: 0,
+    left: 0,
+    right: 0,
+    backgroundColor: '#fff',
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    paddingHorizontal: 20,
+    paddingTop: 18,
+    gap: 12,
+  },
+  mapCourseCardHeader: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+  },
+  mapCourseName: {
+    fontSize: 18,
+    fontWeight: '900',
+    color: colors.text,
+    marginBottom: 2,
+  },
+  mapCourseMeta: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: colors.subtext,
+  },
+  mapCourseClose: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: colors.mutedCard,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  mapCourseStats: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  mapCourseBtnRow: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  mapNavBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    borderRadius: 16,
+    backgroundColor: '#E8F7ED',
+    borderWidth: 1.5,
+    borderColor: colors.accent,
+    paddingVertical: 15,
+    paddingHorizontal: 18,
+  },
+  mapNavBtnText: {
+    fontSize: 15,
+    fontWeight: '900',
+    color: colors.accentDeep,
+  },
+  mapCourseBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    borderRadius: 16,
+    backgroundColor: colors.primary,
+    paddingVertical: 15,
+  },
+  mapCourseBtnText: {
+    fontSize: 15,
+    fontWeight: '900',
+    color: colors.card,
   },
   pageTitle: {
     fontSize: 36,

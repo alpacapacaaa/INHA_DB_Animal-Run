@@ -165,3 +165,7 @@ export async function leaveRoom(roomId: string): Promise<void> {
 export async function kickMember(roomId: string, targetUserId: string): Promise<void> {
   await client.delete(`/api/rooms/${roomId}/members/${targetUserId}`);
 }
+
+export async function delegateHost(roomId: string, newHostId: string): Promise<void> {
+  await client.patch(`/api/rooms/${roomId}/host/${newHostId}`);
+}

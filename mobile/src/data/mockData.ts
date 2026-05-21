@@ -502,7 +502,6 @@ export const mockRunRecords: RunRecord[] = [
     segmentPaces: [329, 340, 331, 337],
     calories: 612,
     district: '영등포구',
-    memo: '이른 아침이라 상쾌했고 바람도 딱 좋았어요.',
   },
   {
     id: 31,
@@ -514,7 +513,6 @@ export const mockRunRecords: RunRecord[] = [
     segmentPaces: [327, 330, 331, 332],
     calories: 493,
     district: '마포구',
-    memo: '출근 전 아침 달리기.',
   },
   {
     id: 2,
@@ -526,7 +524,6 @@ export const mockRunRecords: RunRecord[] = [
     segmentPaces: [330, 339, 336, 338],
     calories: 448,
     district: '마포구',
-    memo: '퇴근 후 홍대 앞 자유 달리기.',
   },
   {
     id: 32,
@@ -538,7 +535,6 @@ export const mockRunRecords: RunRecord[] = [
     segmentPaces: [327, 331, 330, 332],
     calories: 384,
     district: '영등포구',
-    memo: '저녁 가볍게.',
   },
   {
     id: 3,
@@ -550,7 +546,6 @@ export const mockRunRecords: RunRecord[] = [
     segmentPaces: [336, 343, 339, 341],
     calories: 730,
     district: '송파구',
-    memo: '잠실 한강 장거리, 오랜만에 10km 달성.',
   },
   {
     id: 4,
@@ -564,7 +559,6 @@ export const mockRunRecords: RunRecord[] = [
     segmentPaces: [325, 345, 338, 335],
     calories: 695,
     district: '종로구',
-    memo: '풍경은 좋지만 신호 대기가 많아서 리듬이 끊겼어요.',
   },
   {
     id: 5,
@@ -576,7 +570,6 @@ export const mockRunRecords: RunRecord[] = [
     segmentPaces: [327, 331, 330, 332],
     calories: 398,
     district: '영등포구',
-    memo: '가볍게 저녁 달리기.',
   },
   {
     id: 6,
@@ -590,7 +583,6 @@ export const mockRunRecords: RunRecord[] = [
     segmentPaces: [324, 333, 330, 331],
     calories: 376,
     district: '광진구',
-    memo: '공원 아침 공기가 너무 좋았어요.',
   },
   {
     id: 7,
@@ -602,7 +594,6 @@ export const mockRunRecords: RunRecord[] = [
     segmentPaces: [327, 333, 330, 331],
     calories: 529,
     district: '용산구',
-    memo: '이태원 언덕 구간이 있어서 페이스가 흔들렸어요.',
   },
   {
     id: 8,
@@ -614,7 +605,6 @@ export const mockRunRecords: RunRecord[] = [
     segmentPaces: [324, 330, 333, 331],
     calories: 348,
     district: '중구',
-    memo: '짧지만 알찬 달리기.',
   },
   // 2026년 4월
   {
@@ -627,7 +617,6 @@ export const mockRunRecords: RunRecord[] = [
     segmentPaces: [319, 326, 335, 337],
     calories: 360,
     district: '성동구',
-    memo: '자유 달리기로 저장했어요.',
   },
   {
     id: 10,
@@ -639,7 +628,6 @@ export const mockRunRecords: RunRecord[] = [
     segmentPaces: [324, 333, 330, 333],
     calories: 587,
     district: '강동구',
-    memo: '올림픽공원 둘레 달리기.',
   },
   {
     id: 11,
@@ -651,7 +639,6 @@ export const mockRunRecords: RunRecord[] = [
     segmentPaces: [327, 330, 331, 332],
     calories: 464,
     district: '강남구',
-    memo: '탄천 구간이 정말 예뻤어요.',
   },
   {
     id: 12,
@@ -663,7 +650,6 @@ export const mockRunRecords: RunRecord[] = [
     segmentPaces: [324, 333, 330, 333],
     calories: 566,
     district: '서초구',
-    memo: '반포 한강 야경 달리기.',
   },
   {
     id: 13,
@@ -675,7 +661,6 @@ export const mockRunRecords: RunRecord[] = [
     segmentPaces: [327, 331, 330, 332],
     calories: 398,
     district: '동작구',
-    memo: '흑석 주변 언덕 코스.',
   },
   {
     id: 14,
@@ -687,7 +672,6 @@ export const mockRunRecords: RunRecord[] = [
     segmentPaces: [324, 333, 330, 333],
     calories: 653,
     district: '마포구',
-    memo: '망원 한강 장거리 달리기.',
   },
   {
     id: 15,
@@ -699,7 +683,6 @@ export const mockRunRecords: RunRecord[] = [
     segmentPaces: [327, 330, 331, 332],
     calories: 435,
     district: '성북구',
-    memo: '북한산 들머리 자유 달리기.',
   },
   {
     id: 16,
@@ -711,7 +694,6 @@ export const mockRunRecords: RunRecord[] = [
     segmentPaces: [324, 330, 333, 331],
     calories: 326,
     district: '노원구',
-    memo: '집 근처 가볍게.',
   },
   // 2026년 3월
   {
@@ -724,7 +706,6 @@ export const mockRunRecords: RunRecord[] = [
     segmentPaces: [324, 333, 330, 333],
     calories: 616,
     district: '영등포구',
-    memo: '봄기운 가득한 달리기.',
   },
   {
     id: 18,
@@ -736,7 +717,6 @@ export const mockRunRecords: RunRecord[] = [
     segmentPaces: [324, 333, 330, 333],
     calories: 522,
     district: '마포구',
-    memo: '홍대 한강 퇴근 달리기.',
   },
   {
     id: 19,
@@ -748,7 +728,6 @@ export const mockRunRecords: RunRecord[] = [
     segmentPaces: [327, 330, 331, 332],
     calories: 493,
     district: '강남구',
-    memo: '봄 달리기, 날씨가 완벽했어요.',
   },
   {
     id: 20,
@@ -760,7 +739,6 @@ export const mockRunRecords: RunRecord[] = [
     segmentPaces: [327, 331, 330, 332],
     calories: 384,
     district: '송파구',
-    memo: '석촌호수 주변 달리기.',
   },
   {
     id: 21,
@@ -772,7 +750,6 @@ export const mockRunRecords: RunRecord[] = [
     segmentPaces: [324, 330, 333, 331],
     calories: 304,
     district: '성동구',
-    memo: '성수 가볍게.',
   },
   {
     id: 22,
@@ -784,7 +761,6 @@ export const mockRunRecords: RunRecord[] = [
     segmentPaces: [324, 333, 330, 333],
     calories: 711,
     district: '용산구',
-    memo: '이촌 한강 롱런.',
   },
   // 2026년 2월
   {
@@ -797,7 +773,6 @@ export const mockRunRecords: RunRecord[] = [
     segmentPaces: [327, 330, 331, 332],
     calories: 471,
     district: '강북구',
-    memo: '추운 날씨에도 달렸어요.',
   },
   {
     id: 24,
@@ -809,7 +784,6 @@ export const mockRunRecords: RunRecord[] = [
     segmentPaces: [327, 331, 330, 332],
     calories: 421,
     district: '도봉구',
-    memo: '겨울 아침 달리기.',
   },
   {
     id: 25,
@@ -821,7 +795,6 @@ export const mockRunRecords: RunRecord[] = [
     segmentPaces: [324, 330, 333, 331],
     calories: 290,
     district: '중랑구',
-    memo: '발렌타인데이 저녁 달리기.',
   },
   {
     id: 26,
@@ -833,7 +806,6 @@ export const mockRunRecords: RunRecord[] = [
     segmentPaces: [324, 333, 330, 333],
     calories: 544,
     district: '강서구',
-    memo: '개화산 주변 한강 달리기.',
   },
   {
     id: 27,
@@ -845,7 +817,6 @@ export const mockRunRecords: RunRecord[] = [
     segmentPaces: [327, 331, 330, 332],
     calories: 362,
     district: '양천구',
-    memo: '목동 달리기.',
   },
   // 2026년 1월
   {
@@ -858,7 +829,6 @@ export const mockRunRecords: RunRecord[] = [
     segmentPaces: [324, 330, 333, 331],
     calories: 326,
     district: '강동구',
-    memo: '한파에도 달렸어요.',
   },
   {
     id: 29,
@@ -870,7 +840,6 @@ export const mockRunRecords: RunRecord[] = [
     segmentPaces: [327, 330, 333, 331],
     calories: 275,
     district: '광진구',
-    memo: '짧게 달리고 스트레칭.',
   },
   {
     id: 30,
@@ -882,7 +851,6 @@ export const mockRunRecords: RunRecord[] = [
     segmentPaces: [327, 330, 331, 332],
     calories: 435,
     district: '성동구',
-    memo: '새해 첫 달리기 시작.',
   },
 ];
 

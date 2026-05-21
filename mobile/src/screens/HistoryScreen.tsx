@@ -272,6 +272,9 @@ function StatsView({
   period,
   onPeriodChange,
   allRecords,
+  onLoadMore,
+  loadingMore,
+  hasMore,
 }: {
   onOpenRecord: (r: RunRecord) => void;
   showGoal: boolean;
@@ -281,64 +284,47 @@ function StatsView({
   period: StatPeriod;
   onPeriodChange: (p: StatPeriod) => void;
   allRecords: RunRecord[];
+  onLoadMore: () => void;
+  loadingMore: boolean;
+  hasMore: boolean;
 }) {
   const now = useMemo(() => new Date(), []);
+  const [statYear, setStatYear] = useState(now.getFullYear());
+  const [statMonth, setStatMonth] = useState(now.getMonth());
 
-  const weekData = useMemo(() => {
-    const today = now;
-    const dayOfWeek = today.getDay();
-    const sunday = new Date(today);
-    sunday.setDate(today.getDate() - dayOfWeek);
+  // 기간 탭 바뀔 때 현재 날짜로 리셋
+  const handlePeriodChange = (p: StatPeriod) => {
+    setStatYear(now.getFullYear());
+    setStatMonth(now.getMonth());
+    onPeriodChange(p);
+  };
 
-    return WEEK_SHORT.map((label, i) => {
-      const d = new Date(sunday);
-      d.setDate(sunday.getDate() + i);
-      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-      const recs = allRecords.filter((r) => r.startTime.split('T')[0] === key);
-      const dist = recs.reduce((s, r) => s + r.distance, 0);
-      return { label, value: dist, isToday: i === dayOfWeek };
-    });
-  }, [allRecords, now]);
+  const isCurrentPeriod =
+    period === 'week' ||
+    (period === 'month' && statYear === now.getFullYear() && statMonth === now.getMonth()) ||
+    (period === 'year' && statYear === now.getFullYear());
 
-  const monthData = useMemo(() => {
-    const year = now.getFullYear();
-    const month = now.getMonth();
-    const totalDays = getDaysInMonth(year, month);
-    const weeks: { label: string; value: number }[] = [];
-
-    let weekStart = 1;
-    while (weekStart <= totalDays) {
-      const weekEnd = Math.min(weekStart + 6, totalDays);
-      const recs = allRecords.filter((r) => {
-        const [y, m, d] = r.startTime.split('T')[0].split('-').map(Number);
-        return y === year && m - 1 === month && d >= weekStart && d <= weekEnd;
-      });
-      const dist = recs.reduce((s, r) => s + r.distance, 0);
-      weeks.push({ label: `${weekStart}일`, value: dist });
-      weekStart += 7;
+  const prevPeriod = () => {
+    if (period === 'month') {
+      if (statMonth === 0) { setStatYear((y) => y - 1); setStatMonth(11); }
+      else setStatMonth((m) => m - 1);
+    } else if (period === 'year') {
+      setStatYear((y) => y - 1);
     }
-    return weeks;
-  }, [allRecords, now]);
+  };
 
-  const yearData = useMemo(() => {
-    const year = now.getFullYear();
-    return MONTH_LABELS.map((label, i) => {
-      const recs = allRecords.filter((r) => {
-        const [y, m] = r.startTime.split('T')[0].split('-').map(Number);
-        return y === year && m - 1 === i;
-      });
-      const dist = recs.reduce((s, r) => s + r.distance, 0);
-      return { label: label.replace('월', ''), value: dist };
-    });
-  }, [allRecords, now]);
+  const nextPeriod = () => {
+    if (isCurrentPeriod) return;
+    if (period === 'month') {
+      if (statMonth === 11) { setStatYear((y) => y + 1); setStatMonth(0); }
+      else setStatMonth((m) => m + 1);
+    } else if (period === 'year') {
+      setStatYear((y) => y + 1);
+    }
+  };
 
-  const chartData = period === 'week' ? weekData : period === 'month' ? monthData : yearData;
-
-  const totalDist = chartData.reduce((s, d) => s + d.value, 0);
-
+  // 선택된 기간의 기록
   const periodRecords = useMemo(() => {
-    const year = now.getFullYear();
-    const month = now.getMonth();
     if (period === 'week') {
       const dayOfWeek = now.getDay();
       const sunday = new Date(now);
@@ -351,37 +337,76 @@ function StatsView({
     if (period === 'month') {
       return allRecords.filter((r) => {
         const [y, m] = r.startTime.split('T')[0].split('-').map(Number);
-        return y === year && m - 1 === month;
+        return y === statYear && m - 1 === statMonth;
       });
     }
     return allRecords.filter((r) => {
       const [y] = r.startTime.split('T')[0].split('-').map(Number);
-      return y === year;
+      return y === statYear;
     });
-  }, [allRecords, now, period]);
+  }, [allRecords, now, period, statYear, statMonth]);
 
-  const avgPace =
-    periodRecords.length > 0
-      ? periodRecords.reduce((s, r) => s + r.averagePace, 0) / periodRecords.length
-      : 0;
+  // 막대 그래프 데이터
+  const chartData = useMemo(() => {
+    if (period === 'week') {
+      const dayOfWeek = now.getDay();
+      const sunday = new Date(now);
+      sunday.setDate(now.getDate() - dayOfWeek);
+      return WEEK_SHORT.map((label, i) => {
+        const d = new Date(sunday);
+        d.setDate(sunday.getDate() + i);
+        const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        const recs = allRecords.filter((r) => r.startTime.split('T')[0] === key);
+        return { label, value: recs.reduce((s, r) => s + r.distance, 0), isToday: i === dayOfWeek };
+      });
+    }
+    if (period === 'month') {
+      const totalDays = getDaysInMonth(statYear, statMonth);
+      const weeks: { label: string; value: number }[] = [];
+      let weekStart = 1;
+      while (weekStart <= totalDays) {
+        const weekEnd = Math.min(weekStart + 6, totalDays);
+        const recs = allRecords.filter((r) => {
+          const [y, m, d] = r.startTime.split('T')[0].split('-').map(Number);
+          return y === statYear && m - 1 === statMonth && d >= weekStart && d <= weekEnd;
+        });
+        weeks.push({ label: `${weekStart}일`, value: recs.reduce((s, r) => s + r.distance, 0) });
+        weekStart += 7;
+      }
+      return weeks;
+    }
+    return MONTH_LABELS.map((label, i) => {
+      const recs = allRecords.filter((r) => {
+        const [y, m] = r.startTime.split('T')[0].split('-').map(Number);
+        return y === statYear && m - 1 === i;
+      });
+      return { label: label.replace('월', ''), value: recs.reduce((s, r) => s + r.distance, 0) };
+    });
+  }, [allRecords, now, period, statYear, statMonth]);
 
-  const periodLabel = period === 'week' ? '이번 주' : period === 'month' ? '이번 달' : '올해';
-
+  const totalDist = chartData.reduce((s, d) => s + d.value, 0);
+  const avgPace = periodRecords.length > 0
+    ? periodRecords.reduce((s, r) => s + r.averagePace, 0) / periodRecords.length
+    : 0;
   const todayIdx = period === 'week' ? now.getDay() : undefined;
-
   const goalProgress = Math.min(totalDist / goals[period], 1);
+
+  const periodLabel =
+    period === 'week' ? '이번 주' :
+    period === 'month' ? `${statYear}년 ${statMonth + 1}월` :
+    `${statYear}년`;
 
   return (
     <>
     <ScrollView style={statStyles.root} showsVerticalScrollIndicator={false}>
-      {/* 기간 탭 */}
+      {/* 기간 탭 + 탐색 */}
       <View style={statStyles.periodRow}>
         <View style={statStyles.periodBtns}>
           {(['week', 'month', 'year'] as StatPeriod[]).map((p) => (
             <TouchableOpacity
               key={p}
               style={[statStyles.periodBtn, period === p && statStyles.periodBtnActive]}
-              onPress={() => onPeriodChange(p)}
+              onPress={() => handlePeriodChange(p)}
               activeOpacity={0.7}
             >
               <Text style={[statStyles.periodBtnText, period === p && statStyles.periodBtnTextActive]}>
@@ -390,6 +415,23 @@ function StatsView({
             </TouchableOpacity>
           ))}
         </View>
+        {period !== 'week' && (
+          <View style={statStyles.periodNav}>
+            <TouchableOpacity style={statStyles.periodNavBtn} onPress={prevPeriod} activeOpacity={0.7}>
+              <Ionicons name="chevron-back" size={18} color="#000000" />
+            </TouchableOpacity>
+            <Text style={statStyles.periodNavLabel}>
+              {period === 'month' ? `${statYear}.${String(statMonth + 1).padStart(2, '0')}` : String(statYear)}
+            </Text>
+            <TouchableOpacity
+              style={statStyles.periodNavBtn}
+              onPress={nextPeriod}
+              activeOpacity={isCurrentPeriod ? 1 : 0.7}
+            >
+              <Ionicons name="chevron-forward" size={18} color={isCurrentPeriod ? '#C4C4C6' : '#000000'} />
+            </TouchableOpacity>
+          </View>
+        )}
       </View>
 
       {/* 메인 숫자 */}
@@ -442,11 +484,15 @@ function StatsView({
         </View>
       </View>
 
-      {/* 최근 기록 리스트 */}
-      {periodRecords.length > 0 && (
-        <View style={statStyles.recentSection}>
-          <Text style={statStyles.recentTitle}>기록</Text>
-          {periodRecords.map((r) => (
+      {/* 기록 리스트 */}
+      <View style={statStyles.recentSection}>
+        <Text style={statStyles.recentTitle}>기록 목록</Text>
+        {periodRecords.length === 0 ? (
+          <View style={statStyles.emptyBox}>
+            <Text style={statStyles.emptyText}>이 기간에 달린 기록이 없어요</Text>
+          </View>
+        ) : (
+          periodRecords.map((r) => (
             <TouchableOpacity key={r.id} style={statStyles.recentRow} activeOpacity={0.7} onPress={() => onOpenRecord(r)}>
               <View style={statStyles.recentDot} />
               <View style={statStyles.recentInfo}>
@@ -458,8 +504,17 @@ function StatsView({
                 <Text style={statStyles.recentPace}>{formatPaceSeconds(r.averagePace)}/km</Text>
               </View>
             </TouchableOpacity>
-          ))}
-        </View>
+          ))
+        )}
+      </View>
+
+      {hasMore && (
+        <TouchableOpacity style={statStyles.loadMoreBtn} onPress={onLoadMore} activeOpacity={0.75} disabled={loadingMore}>
+          {loadingMore
+            ? <ActivityIndicator size="small" color={colors.primary} />
+            : <Text style={statStyles.loadMoreText}>이전 기록 더 보기</Text>
+          }
+        </TouchableOpacity>
       )}
 
       <View style={{ height: 48 }} />
@@ -483,6 +538,9 @@ export default function HistoryScreen({ navigation }: Props) {
   const now = new Date();
   const [records, setRecords] = useState<RunRecord[]>([]);
   const [loadingRecords, setLoadingRecords] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [page, setPage] = useState(0);
+  const [totalPages, setTotalPages] = useState(1);
   const [viewMode, setViewMode] = useState<ViewMode>('calendar');
   const [year, setYear] = useState(now.getFullYear());
   const [month, setMonth] = useState(now.getMonth());
@@ -490,19 +548,29 @@ export default function HistoryScreen({ navigation }: Props) {
   const [goals, setGoals] = useState<Record<StatPeriod, number>>(DEFAULT_GOALS);
   const [showGoal, setShowGoal] = useState(false);
 
-  const loadRecords = useCallback(async () => {
+  const loadRecords = useCallback(async (pg = 0, append = false) => {
     try {
-      setLoadingRecords(true);
-      const data = await getRecords();
-      setRecords(data);
+      if (pg === 0) setLoadingRecords(true);
+      else setLoadingMore(true);
+      const { records: newRecs, totalPages: tp } = await getRecords(pg, 10);
+      setTotalPages(tp);
+      setPage(pg);
+      setRecords((prev) => append ? [...prev, ...newRecs] : newRecs);
     } catch {
       // keep empty records on error
     } finally {
       setLoadingRecords(false);
+      setLoadingMore(false);
     }
   }, []);
 
-  useEffect(() => { void loadRecords(); }, [loadRecords]);
+  useEffect(() => { void loadRecords(0); }, [loadRecords]);
+
+  const loadMore = useCallback(() => {
+    if (page + 1 < totalPages && !loadingMore) {
+      void loadRecords(page + 1, true);
+    }
+  }, [page, totalPages, loadingMore, loadRecords]);
 
   const streakInfo = useMemo(() => calcStreak(records), [records]);
 
@@ -639,6 +707,7 @@ export default function HistoryScreen({ navigation }: Props) {
             <Text style={[styles.toggleText, viewMode === 'stats' && styles.toggleTextActive]}>통계</Text>
           </TouchableOpacity>
         </View>
+
       </View>
 
       {/* ── 컨텐츠 ── */}
@@ -683,6 +752,20 @@ export default function HistoryScreen({ navigation }: Props) {
               </View>
             ))}
           </View>
+
+          {page + 1 < totalPages && (
+            <TouchableOpacity
+              style={styles.loadMoreBtn}
+              onPress={loadMore}
+              activeOpacity={0.75}
+              disabled={loadingMore}
+            >
+              {loadingMore
+                ? <ActivityIndicator size="small" color={colors.primary} />
+                : <Text style={styles.loadMoreText}>이전 기록 더 보기</Text>
+              }
+            </TouchableOpacity>
+          )}
         </ScrollView>
       ) : (
         <StatsView
@@ -694,6 +777,9 @@ export default function HistoryScreen({ navigation }: Props) {
           period={statPeriod}
           onPeriodChange={setStatPeriod}
           allRecords={records}
+          onLoadMore={loadMore}
+          loadingMore={loadingMore}
+          hasMore={page + 1 < totalPages}
         />
       )}
 
@@ -979,6 +1065,122 @@ const styles = StyleSheet.create({
   pickerMonthTextDisabled: {
     color: '#C4C4C6',
   },
+  // 달력 월/연 서브 토글
+  calSubToggleWrap: {
+    flexDirection: 'row',
+    backgroundColor: '#F2F3F5',
+    borderRadius: 10,
+    padding: 3,
+    marginBottom: 10,
+    alignSelf: 'flex-start',
+    gap: 2,
+  },
+  calSubBtn: {
+    paddingHorizontal: 16,
+    paddingVertical: 6,
+    borderRadius: 8,
+  },
+  calSubBtnActive: {
+    backgroundColor: '#FFFFFF',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.08,
+    shadowRadius: 3,
+    elevation: 2,
+  },
+  calSubBtnText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#8E8E93',
+  },
+  calSubBtnTextActive: {
+    color: '#000000',
+  },
+  // 연별 뷰
+  yearContent: {
+    paddingHorizontal: 20,
+    paddingTop: 8,
+    paddingBottom: 48,
+  },
+  yearGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 12,
+  },
+  yearMonthCard: {
+    width: '30%',
+    flexGrow: 1,
+    minHeight: 110,
+    borderRadius: 18,
+    backgroundColor: '#F5F5F7',
+    padding: 14,
+    alignItems: 'center',
+    gap: 3,
+  },
+  yearMonthCardActive: {
+    backgroundColor: '#55B86A',
+  },
+  yearMonthCardFuture: {
+    opacity: 0.3,
+  },
+  yearMonthLabel: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: '#8E8E93',
+  },
+  yearMonthLabelActive: {
+    color: '#FFFFFF',
+  },
+  yearMonthKm: {
+    fontSize: 22,
+    fontWeight: '900',
+    color: '#FFFFFF',
+    letterSpacing: -0.5,
+    marginTop: 4,
+  },
+  yearMonthKmUnit: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: 'rgba(255,255,255,0.75)',
+  },
+  yearMonthDots: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    gap: 3,
+    marginTop: 6,
+  },
+  yearMonthDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: 'rgba(255,255,255,0.65)',
+  },
+  yearMonthCount: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: 'rgba(255,255,255,0.75)',
+    marginTop: 2,
+  },
+  yearMonthEmpty: {
+    fontSize: 16,
+    color: '#C4C4C6',
+    marginTop: 8,
+  },
+  // 더 보기 버튼
+  loadMoreBtn: {
+    marginTop: 20,
+    marginHorizontal: 20,
+    paddingVertical: 14,
+    borderRadius: 14,
+    backgroundColor: '#F2F3F5',
+    alignItems: 'center',
+  },
+  loadMoreText: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#4A4A4A',
+  },
 });
 
 // ── 달력 스티커 스타일 ─────────────────────────────────────────
@@ -1261,6 +1463,46 @@ const statStyles = StyleSheet.create({
     fontWeight: '400',
     color: '#8E8E93',
     marginTop: 1,
+  },
+  loadMoreBtn: {
+    marginTop: 8,
+    marginBottom: 8,
+    paddingVertical: 14,
+    borderRadius: 14,
+    backgroundColor: '#F2F3F5',
+    alignItems: 'center',
+  },
+  loadMoreText: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#4A4A4A',
+  },
+  periodNav: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  periodNavBtn: {
+    width: 32,
+    height: 32,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  periodNavLabel: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: '#000000',
+    minWidth: 72,
+    textAlign: 'center',
+  },
+  emptyBox: {
+    paddingVertical: 32,
+    alignItems: 'center',
+  },
+  emptyText: {
+    fontSize: 14,
+    fontWeight: '500',
+    color: '#C4C4C6',
   },
 });
 

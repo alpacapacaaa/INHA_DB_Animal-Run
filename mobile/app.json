@@ -24,7 +24,8 @@
       },
       "edgeToEdgeEnabled": true,
       "predictiveBackGestureEnabled": false,
-      "package": "com.inha.shaperun"
+      "package": "com.inha.shaperun",
+      "usesCleartextTraffic": true
     },
     "plugins": [
       [
