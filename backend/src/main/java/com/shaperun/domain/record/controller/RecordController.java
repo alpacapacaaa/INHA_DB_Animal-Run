@@ -32,7 +32,7 @@ public class RecordController {
         return ResponseEntity.ok("러닝 기록이 성공적으로 저장되었습니다!");
     }
 
-    // 2. 전체 러닝 기록 조회 API
+    // 2. 러닝 기록 조회 API
     @GetMapping
     public ResponseEntity<Page<BriefRecordResponse>> getUserRecords(
             @Valid BriefRecordRequest briefRecordRequest

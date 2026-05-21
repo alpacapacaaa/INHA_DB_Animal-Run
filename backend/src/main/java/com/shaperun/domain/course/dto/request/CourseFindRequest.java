@@ -11,15 +11,15 @@ public class CourseFindRequest {
 
     private String shape;
 
-    private String name;
+    //private String name;
 
     private Double distance;
-
-    private String sort = "latest";
+    private Integer likesFilter;
+    private String sort = "distance"; //거리순,좋아요순
 
     private Double latitude;
-
-    private Double longitude;
+    private Double longitude; //자신의 위치
+    private Boolean isOfficial;
 
     private int page = 0;
 

@@ -6,9 +6,6 @@ import jakarta.validation.constraints.NotNull;
 public record CourseCreateRequest(
 
         @NotNull
-        Long userId,
-
-        @NotNull
         Long recordId,
 
         @NotBlank
@@ -17,7 +14,10 @@ public record CourseCreateRequest(
         @NotBlank
         String shape,
 
-        @NotBlank
-        String description
+        String description,
+        String caution,
+
+        @NotNull
+        Boolean isOfficial
 ) {
 }

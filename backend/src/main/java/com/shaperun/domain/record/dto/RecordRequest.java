@@ -12,8 +12,6 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 public record RecordRequest(
-        @NotNull(message = "유저 ID는 필수입니다.")
-        Long userId,
 
         Long courseId,
         Long crewId,

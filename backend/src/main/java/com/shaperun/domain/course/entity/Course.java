@@ -39,11 +39,11 @@ public class Course {
     @Column(length = 1000)
     private String description;
 
-    @Column(name = "grade_by_official", nullable = false)
+    @Column(name = "grade_by_official")
     @Builder.Default
     private Double gradeByOfficial = 0.0;
 
-    @Column(name = "grade_by_user", nullable = false)
+    @Column(name = "grade_by_user")
     @Builder.Default
     private Double gradeByUser = 0.0;
 
@@ -69,6 +69,12 @@ public class Course {
 
     @Column(name = "start_point", nullable = false, columnDefinition = "geometry(Point, 4326)")
     private Point startPoint;
+
+    //추가
+    private String caution;
+
+    @Column(name = "is_official", nullable = false)
+    private Boolean isOfficial;
 
     public void increaseLikes() {
         this.likes++;
