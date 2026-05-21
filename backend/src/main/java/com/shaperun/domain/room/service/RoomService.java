@@ -97,7 +97,8 @@ public class RoomService {
         if (roomMemberRepository.countByRoomId(roomId) >= room.getMaxParticipants()) {
             throw new CustomException(ErrorCode.ROOM_FULL);
         }
-        if (!passwordEncoder.matches(req.getPassword(), room.getPassword())) {
+        if (room.getJoinType() == JoinType.PASSWORD
+                && !passwordEncoder.matches(req.getPassword(), room.getPassword())) {
             throw new CustomException(ErrorCode.ROOM_PASSWORD_INCORRECT);
         }
         roomMemberRepository.save(RoomConverter.toRoomMember(user.getUserId(), roomId, RoomRole.MEMBER));

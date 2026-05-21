@@ -4,8 +4,9 @@ import MapView, { Polyline } from 'react-native-maps';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import EmptyState from '../components/EmptyState';
-import { createReview, deleteReview, getCourseDetail, getReviews, updateReview } from '../api/courses';
+import { createReview, deleteReview, getCourseDetail, getReviews, toggleCourseLike, updateReview } from '../api/courses';
 import { getStoredUserId } from '../api/auth';
+import { useToast } from '../components/Toast';
 import { formatDistance } from '../lib/format';
 import { colors } from '../theme';
 import type { Course } from '../types';
@@ -38,7 +39,9 @@ function compactNumber(value: number) {
 export default function CourseDetailScreen({ route, navigation }: Props) {
   const { courseId, course: initialCourse } = route.params;
   const insets = useSafeAreaInsets();
+  const { showToast } = useToast();
   const [course, setCourse] = useState<Course | undefined>(initialCourse);
+  const [liked, setLiked] = useState(false);
   const [loading, setLoading] = useState(!initialCourse);
   const [myReviewId, setMyReviewId] = useState<number | null>(null);
   const [introExpanded, setIntroExpanded] = useState(false);
@@ -59,12 +62,12 @@ export default function CourseDetailScreen({ route, navigation }: Props) {
           getStoredUserId(),
         ]);
         setCourse((prev) => prev
-          ? { ...prev, description: detail.description, difficulty: detail.difficulty, gradeByOfficial: detail.gradeByOfficial, gradeByUser: detail.gradeByUser ?? 0, routeCoordinates: detail.routeCoordinates?.length ? detail.routeCoordinates : prev.routeCoordinates }
+          ? { ...prev, description: detail.description, runCount: detail.runCount ?? prev.runCount, routeCoordinates: detail.routeCoordinates?.length ? detail.routeCoordinates : prev.routeCoordinates }
           : undefined);
         const mine = reviewList.find((r) => r.userId === userId);
         if (mine) {
           setMyReviewId(mine.reviewId);
-          setMyGrade(mine.grade);
+          setMyGrade(mine.gradeByUser);
           setMyContent(mine.content ?? '');
         }
       } catch {
@@ -86,10 +89,23 @@ export default function CourseDetailScreen({ route, navigation }: Props) {
     return <EmptyState icon="map-outline" title="코스를 찾을 수 없어요" />;
   }
 
+  const handleToggleLike = async () => {
+    const newLiked = !liked;
+    setLiked(newLiked);
+    setCourse((prev) => prev ? { ...prev, likes: prev.likes + (newLiked ? 1 : -1) } : prev);
+    try {
+      await toggleCourseLike(courseId);
+    } catch {
+      setLiked(!newLiked);
+      setCourse((prev) => prev ? { ...prev, likes: prev.likes + (newLiked ? -1 : 1) } : prev);
+      showToast('좋아요 처리에 실패했어요.', 'error');
+    }
+  };
+
   const handleReport = () => {
     Alert.alert('코스 정보 신고', '이 코스의 잘못된 정보를 신고할까요?', [
       { text: '취소', style: 'cancel' },
-      { text: '신고', style: 'destructive' },
+      { text: '신고', style: 'destructive', onPress: () => Alert.alert('신고 접수', '신고가 접수되었습니다. 검토 후 처리할게요.') },
     ]);
   };
 
@@ -144,7 +160,13 @@ export default function CourseDetailScreen({ route, navigation }: Props) {
         <View style={styles.sheet}>
           <View style={styles.summaryRow}>
             <SummaryMetric icon="walk-outline" label="거리" value={`${formatDistance(course.distance)}km`} />
-            <SummaryMetric icon="heart-outline" label="좋아요" value={course.likes.toLocaleString()} accentColor="#FF6384" />
+            <SummaryMetric
+              icon={liked ? 'heart' : 'heart-outline'}
+              label="좋아요"
+              value={course.likes.toLocaleString()}
+              accentColor="#FF6384"
+              onPress={handleToggleLike}
+            />
             <SummaryMetric icon="people-outline" label="완주" value={compactNumber(course.runCount)} accentColor="#5C76FF" />
           </View>
 
@@ -240,19 +262,17 @@ export default function CourseDetailScreen({ route, navigation }: Props) {
             )}
           </View>
 
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>코스에서 주의할 점</Text>
-            <View style={styles.cautionList}>
-              {course.cautions.map((caution) => (
-                <View key={caution} style={styles.cautionItem}>
-                  <View style={styles.cautionIcon}>
-                    <Ionicons name="alert-circle-outline" size={19} color="#FF9500" />
-                  </View>
-                  <Text style={styles.cautionText}>{caution}</Text>
+          {course.cautions.length > 0 && (
+            <View style={styles.section}>
+              <Text style={styles.sectionTitle}>코스에서 주의할 점</Text>
+              <View style={styles.cautionItem}>
+                <View style={styles.cautionIcon}>
+                  <Ionicons name="alert-circle-outline" size={19} color="#FF9500" />
                 </View>
-              ))}
+                <Text style={styles.cautionText}>{course.cautions[0]}</Text>
+              </View>
             </View>
-          </View>
+          )}
 
         </View>
       </ScrollView>
@@ -320,9 +340,9 @@ export default function CourseDetailScreen({ route, navigation }: Props) {
             onPress={async () => {
               try {
                 if (myReviewId) {
-                  await updateReview(myReviewId, { grade: myGradeDraft, content: myContentDraft });
+                  await updateReview(myReviewId, { gradeByUser: myGradeDraft, content: myContentDraft });
                 } else {
-                  await createReview(courseId, { grade: myGradeDraft, content: myContentDraft });
+                  await createReview(courseId, { gradeByUser: myGradeDraft, content: myContentDraft });
                   const updated = await getReviews(courseId);
                   const userId = await getStoredUserId();
                   const mine = updated.find((r) => r.userId === userId);
@@ -356,19 +376,29 @@ function SummaryMetric({
   label,
   value,
   accentColor = colors.text,
+  onPress,
 }: {
   icon: keyof typeof Ionicons.glyphMap;
   label: string;
   value: string;
   accentColor?: string;
+  onPress?: () => void;
 }) {
-  return (
-    <View style={styles.summaryMetric}>
+  const inner = (
+    <>
       <Ionicons name={icon} size={25} color={accentColor} />
       <Text style={styles.summaryLabel}>{label}</Text>
       <Text style={[styles.summaryValue, { color: accentColor }]} numberOfLines={1}>{value}</Text>
-    </View>
+    </>
   );
+  if (onPress) {
+    return (
+      <TouchableOpacity style={styles.summaryMetric} activeOpacity={0.75} onPress={onPress}>
+        {inner}
+      </TouchableOpacity>
+    );
+  }
+  return <View style={styles.summaryMetric}>{inner}</View>;
 }
 
 

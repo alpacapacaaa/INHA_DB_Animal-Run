@@ -5,10 +5,11 @@ import { Ionicons } from '@expo/vector-icons';
 import { getMe, updateProfile, deleteAccount, logout } from '../api/auth';
 import { getRecords } from '../api/records';
 import { getShoes } from '../api/shoes';
+import { fetchCourses, deleteCourse } from '../api/courses';
 import { colors } from '../theme';
 import { formatDistance, formatDuration, formatPaceSeconds } from '../lib/format';
 import { useToast } from '../components/Toast';
-import type { RunRecord, RunningShoe } from '../types';
+import type { RunRecord, RunningShoe, Course } from '../types';
 import type { MyPageStackScreenProps } from '../navigation/types';
 
 type Props = MyPageStackScreenProps<'MyPageHome'>;
@@ -46,20 +47,25 @@ export default function MyPageScreen({ navigation }: Props) {
   const [levelTested, setLevelTested] = useState(false);
   const [records, setRecords] = useState<RunRecord[]>([]);
   const [shoes, setShoes] = useState<RunningShoe[]>([]);
+  const [myCourses, setMyCourses] = useState<Course[]>([]);
   const [loading, setLoading] = useState(true);
   const [editModal, setEditModal] = useState(false);
   const [editName, setEditName] = useState('');
   const [recordModalVisible, setRecordModalVisible] = useState(false);
+  const [courseModalVisible, setCourseModalVisible] = useState(false);
 
   const loadProfile = useCallback(async () => {
     try {
       setLoading(true);
-      const [profile, recs, shoeList] = await Promise.all([getMe(), getRecords(), getShoes()]);
+      const [profile, { records: recs }, shoeList, courseList] = await Promise.all([
+        getMe(), getRecords(0, 200), getShoes(), fetchCourses({ size: 100 }),
+      ]);
       setName(profile.name);
       setLevelTested(profile.levelTested);
       setEditName(profile.name);
       setRecords(recs);
       setShoes(shoeList);
+      setMyCourses(courseList);
     } catch {
       showToast('프로필을 불러오지 못했어요.', 'error');
     } finally {
@@ -110,10 +116,10 @@ export default function MyPageScreen({ navigation }: Props) {
       onPress: () => setRecordModalVisible(true),
     },
     {
-      label: '코스 수정/삭제',
-      value: '관리하기',
-      icon: 'create-outline' as const,
-      onPress: () => navigation.getParent()?.navigate('Course' as never),
+      label: '내가 등록한 코스',
+      value: `${myCourses.length}개`,
+      icon: 'map-outline' as const,
+      onPress: () => setCourseModalVisible(true),
     },
     {
       label: '로그아웃',
@@ -181,6 +187,10 @@ export default function MyPageScreen({ navigation }: Props) {
                 <Text style={styles.statLabel}>기록</Text>
               </View>
               <View style={styles.statCell}>
+                <Text style={styles.statValue}>{myCourses.length}</Text>
+                <Text style={styles.statLabel}>코스</Text>
+              </View>
+              <View style={styles.statCell}>
                 <Text style={styles.statValue}>{shoes.length}</Text>
                 <Text style={styles.statLabel}>신발</Text>
               </View>
@@ -240,6 +250,28 @@ export default function MyPageScreen({ navigation }: Props) {
         records={sortedRecords}
         totalCount={records.length}
         onClose={() => setRecordModalVisible(false)}
+      />
+
+      <CourseArchiveModal
+        visible={courseModalVisible}
+        courses={myCourses}
+        onClose={() => setCourseModalVisible(false)}
+        onPressCourse={(course) => {
+          setCourseModalVisible(false);
+          navigation.getParent()?.navigate('Course', {
+            screen: 'CourseDetail',
+            params: { courseId: course.id, course },
+          } as never);
+        }}
+        onDeleteCourse={async (courseId) => {
+          try {
+            await deleteCourse(courseId);
+            setMyCourses((prev) => prev.filter((c) => c.id !== courseId));
+            showToast('코스가 삭제됐어요.');
+          } catch {
+            showToast('삭제에 실패했어요.', 'error');
+          }
+        }}
       />
 
       {/* 프로필 편집 모달 */}
@@ -302,6 +334,94 @@ function RecordArchiveModal({
             <RecordResultItem key={record.id} record={record} />
           ))}
         </ScrollView>
+      </View>
+    </Modal>
+  );
+}
+
+function CourseArchiveModal({
+  visible,
+  courses,
+  onClose,
+  onPressCourse,
+  onDeleteCourse,
+}: {
+  visible: boolean;
+  courses: Course[];
+  onClose: () => void;
+  onPressCourse: (course: Course) => void;
+  onDeleteCourse: (courseId: number) => Promise<void>;
+}) {
+  const insets = useSafeAreaInsets();
+
+  const confirmDelete = (course: Course) => {
+    Alert.alert('코스 삭제', `"${course.name}" 코스를 삭제할까요?`, [
+      { text: '취소', style: 'cancel' },
+      { text: '삭제', style: 'destructive', onPress: () => void onDeleteCourse(course.id) },
+    ]);
+  };
+
+  return (
+    <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
+      <View style={[styles.recordModal, { paddingTop: insets.top + 14 }]}>
+        <View style={styles.recordModalTop}>
+          <TouchableOpacity style={styles.recordBackButton} activeOpacity={0.72} onPress={onClose}>
+            <Ionicons name="chevron-back" size={25} color={colors.text} />
+          </TouchableOpacity>
+          <View>
+            <Text style={styles.recordModalTitle}>내가 등록한 코스</Text>
+            <Text style={styles.recordModalSub}>전체 {courses.length}개</Text>
+          </View>
+        </View>
+
+        {courses.length === 0 ? (
+          <View style={styles.courseEmptyWrap}>
+            <Ionicons name="map-outline" size={48} color={colors.line} />
+            <Text style={styles.courseEmptyText}>아직 등록한 코스가 없어요</Text>
+            <Text style={styles.courseEmptySubText}>달리기 완료 후 코스를 등록해보세요</Text>
+          </View>
+        ) : (
+          <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.recordResults}>
+            {courses.map((course) => (
+              <TouchableOpacity
+                key={course.id}
+                style={styles.courseResultRow}
+                activeOpacity={0.75}
+                onPress={() => onPressCourse(course)}
+              >
+                <View style={styles.courseResultIcon}>
+                  <Ionicons name="navigate-outline" size={22} color={colors.primary} />
+                </View>
+                <View style={styles.courseResultText}>
+                  <Text style={styles.courseResultName} numberOfLines={1}>{course.name}</Text>
+                  <Text style={styles.courseResultMeta}>
+                    {course.region || '위치 미지정'} · {formatDistance(course.distance)}km
+                  </Text>
+                  <View style={styles.courseResultMetrics}>
+                    <View style={styles.recordMetricPill}>
+                      <Ionicons name="people-outline" size={12} color={colors.subtext} />
+                      <Text style={styles.recordMetricText}>{course.runCount}회 완주</Text>
+                    </View>
+                    {course.gradeByUser > 0 && (
+                      <View style={styles.recordMetricPill}>
+                        <Ionicons name="star" size={12} color="#F59E0B" />
+                        <Text style={styles.recordMetricText}>{course.gradeByUser.toFixed(1)}</Text>
+                      </View>
+                    )}
+                  </View>
+                </View>
+                <TouchableOpacity
+                  style={styles.courseDeleteBtn}
+                  activeOpacity={0.7}
+                  onPress={() => confirmDelete(course)}
+                  hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                >
+                  <Ionicons name="trash-outline" size={18} color={colors.danger} />
+                </TouchableOpacity>
+              </TouchableOpacity>
+            ))}
+          </ScrollView>
+        )}
       </View>
     </Modal>
   );
@@ -400,6 +520,33 @@ const styles = StyleSheet.create({
   recordResultMetrics: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 4 },
   recordMetricPill: { flexDirection: 'row', alignItems: 'center', gap: 4, borderRadius: 999, backgroundColor: colors.mutedCard, paddingHorizontal: 8, paddingVertical: 5 },
   recordMetricText: { fontSize: 11, lineHeight: 15, fontWeight: '800', color: colors.subtext },
+
+  courseEmptyWrap: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 10 },
+  courseEmptyText: { fontSize: 16, fontWeight: '700', color: colors.subtext },
+  courseEmptySubText: { fontSize: 13, color: colors.subtext },
+  courseResultRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    borderWidth: 1,
+    borderColor: colors.line,
+    borderRadius: 16,
+    padding: 14,
+    backgroundColor: colors.card,
+  },
+  courseResultIcon: {
+    width: 48,
+    height: 48,
+    borderRadius: 14,
+    backgroundColor: colors.mutedCard,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  courseResultText: { flex: 1, gap: 3 },
+  courseResultName: { fontSize: 15, lineHeight: 20, fontWeight: '800', color: colors.text },
+  courseResultMeta: { fontSize: 12, lineHeight: 17, fontWeight: '500', color: colors.subtext },
+  courseResultMetrics: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 4 },
+  courseDeleteBtn: { paddingHorizontal: 4 },
 
   modalBackdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.45)' },
   editSheet: {

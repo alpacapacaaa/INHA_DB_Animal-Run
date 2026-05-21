@@ -1,32 +1,35 @@
 import client from './client';
-import { getStoredUserId } from './auth';
 import type { Course } from '../types';
 
 interface CourseFindResponse {
   id: number;
   name: string;
-  gpsData: unknown;
-  shape: string;
+  gpsData: { latitude: number; longitude: number }[];
   region: string;
-  runCount: number;
   distance: number;
   likes: number;
-  gradeByUser: number;
+  distanceFromUser: number;
+  isOfficial: boolean;
 }
 
 interface CourseDetailResponse {
-  gpsData: unknown;
+  id: number;
+  gpsData: { latitude: number; longitude: number }[];
   distance: number;
-  difficulty: number;
   description: string;
-  gradeByOfficial: number;
-  gradeByUser: number;
+  isOfficial: boolean;
+  name: string;
+  region: string;
+  distanceFromUser: number;
+  likes: number;
+  runCount: number;
+  caution: string | null;
 }
 
 export interface CourseReview {
   reviewId: number;
   userId: string;
-  grade: number;
+  gradeByUser: number;
   content: string | null;
   reviewedDate: string;
 }
@@ -39,65 +42,43 @@ interface PagedResponse<T> {
 
 export interface CourseDetailData extends Partial<Course> {
   description: string;
-  difficulty: number;
-  gradeByOfficial: number;
-}
-
-function parseGpsData(raw: unknown): { latitude: number; longitude: number }[] {
-  if (!raw) return [];
-  try {
-    // GeoJSON LineString: { type: "LineString", coordinates: [[lng, lat], ...] }
-    if (typeof raw === 'object' && raw !== null) {
-      const geo = raw as { type?: string; coordinates?: number[][] };
-      if (geo.type === 'LineString' && Array.isArray(geo.coordinates)) {
-        return geo.coordinates.map(([lng, lat]) => ({ longitude: lng, latitude: lat }));
-      }
-    }
-    // WKT: "LINESTRING(lng lat, lng lat, ...)"
-    if (typeof raw === 'string' && raw.startsWith('LINESTRING')) {
-      const inner = raw.replace(/LINESTRING\s*\(/, '').replace(')', '');
-      return inner.split(',').map((pair) => {
-        const [lng, lat] = pair.trim().split(/\s+/).map(Number);
-        return { longitude: lng, latitude: lat };
-      });
-    }
-  } catch {
-    // fall through to empty
-  }
-  return [];
+  runCount: number;
+  caution: string | null;
 }
 
 function mapCourse(raw: CourseFindResponse): Course {
   return {
     id: raw.id,
     name: raw.name ?? '',
-    shape: raw.shape ?? '',
+    shape: '',
     region: raw.region ?? '',
     district: '',
     distance: raw.distance ?? 0,
     difficulty: 0,
-    isOfficial: false,
+    isOfficial: raw.isOfficial ?? false,
     likes: raw.likes ?? 0,
     shares: 0,
-    runCount: raw.runCount ?? 0,
+    runCount: 0,
     description: '',
     gradeByOfficial: 0,
-    gradeByUser: raw.gradeByUser ?? 0,
-    nearbyDistanceKm: 0,
+    gradeByUser: 0,
+    nearbyDistanceKm: raw.distanceFromUser ?? 0,
     minLikesForRecommend: 50,
     cautions: [],
     coverColor: '#F2F2F7',
-    routeCoordinates: parseGpsData(raw.gpsData),
+    routeCoordinates: raw.gpsData ?? [],
   };
 }
 
 export interface CourseListParams {
   region?: string;
   shape?: string;
-  name?: string;
-  difficulty?: number;
   distance?: number;
-  sort?: 'likes' | 'distance' | 'runCount' | 'latest';
+  likesFilter?: number;
+  sort?: 'likes' | 'distance';
+  latitude?: number;
+  longitude?: number;
+  isOfficial?: boolean;
   page?: number;
   size?: number;
 }
@@ -107,15 +88,27 @@ export async function fetchCourses(params?: CourseListParams): Promise<Course[]>
   return (data.content ?? []).map(mapCourse);
 }
 
-export async function getCourseDetail(id: number): Promise<CourseDetailData> {
-  const { data } = await client.get<CourseDetailResponse>(`/api/courses/${id}`);
+export async function getCourseDetail(
+  id: number,
+  userLocation?: { latitude: number; longitude: number },
+): Promise<CourseDetailData> {
+  const { data } = await client.get<CourseDetailResponse>(`/api/courses/${id}`, {
+    params: {
+      latitude: userLocation?.latitude ?? 0,
+      longitude: userLocation?.longitude ?? 0,
+    },
+  });
   return {
+    id: data.id,
+    name: data.name,
     distance: data.distance,
-    difficulty: data.difficulty,
     description: data.description ?? '',
-    gradeByOfficial: data.gradeByOfficial ?? 0,
-    gradeByUser: data.gradeByUser ?? 0,
-    routeCoordinates: parseGpsData(data.gpsData),
+    isOfficial: data.isOfficial,
+    region: data.region,
+    likes: data.likes,
+    runCount: data.runCount,
+    caution: data.caution ?? null,
+    routeCoordinates: data.gpsData ?? [],
   };
 }
 
@@ -124,16 +117,16 @@ export async function createCourse(req: {
   name: string;
   shape: string;
   description: string;
-  difficulty: number;
+  caution?: string;
+  isOfficial?: boolean;
 }): Promise<void> {
-  const userId = await getStoredUserId();
   await client.post('/api/courses', {
-    userId,
     recordId: req.recordId,
     name: req.name,
     shape: req.shape,
     description: req.description,
-    difficulty: req.difficulty,
+    caution: req.caution ?? null,
+    isOfficial: req.isOfficial ?? false,
   });
 }
 
@@ -141,20 +134,8 @@ export async function deleteCourse(courseId: number): Promise<void> {
   await client.delete(`/api/courses/${courseId}`);
 }
 
-export async function likeCourse(courseId: number): Promise<void> {
-  const userId = await getStoredUserId();
-  await client.post('/api/course-likes', {
-    userId,
-    courseId,
-    likedDate: new Date().toISOString().split('T')[0],
-  });
-}
-
-export async function unlikeCourse(courseId: number): Promise<void> {
-  const userId = await getStoredUserId();
-  await client.delete('/api/course-likes', {
-    data: { userId, courseId, likedDate: new Date().toISOString().split('T')[0] },
-  });
+export async function toggleCourseLike(courseId: number): Promise<void> {
+  await client.post(`/api/course-likes/${courseId}`);
 }
 
 export async function getReviews(courseId: number, page = 0, size = 10): Promise<CourseReview[]> {
@@ -164,28 +145,23 @@ export async function getReviews(courseId: number, page = 0, size = 10): Promise
   return data.content ?? [];
 }
 
-export async function createReview(courseId: number, req: { grade: number; content?: string }): Promise<void> {
-  const userId = await getStoredUserId();
+export async function createReview(courseId: number, req: { gradeByUser: number; content?: string }): Promise<void> {
   await client.post('/api/course-reviews', {
-    userId,
     courseId,
-    grade: req.grade,
+    gradeByUser: req.gradeByUser,
     content: req.content ?? '',
   });
 }
 
-export async function updateReview(reviewId: number, req: { grade: number; content?: string }): Promise<void> {
-  const userId = await getStoredUserId();
+export async function updateReview(reviewId: number, req: { gradeByUser: number; content?: string }): Promise<void> {
   await client.patch(`/api/course-reviews/${reviewId}`, {
-    userId,
-    grade: req.grade,
+    gradeByUser: req.gradeByUser,
     content: req.content ?? '',
   });
 }
 
 export async function deleteReview(reviewId: number): Promise<void> {
-  const userId = await getStoredUserId();
-  await client.delete(`/api/course-reviews/${reviewId}`, { params: { userId } });
+  await client.delete(`/api/course-reviews/${reviewId}`);
 }
 
 export async function reportCourse(courseId: number, reason: string): Promise<void> {
