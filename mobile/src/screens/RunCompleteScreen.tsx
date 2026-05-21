@@ -48,8 +48,9 @@ export default function RunCompleteScreen({ route, navigation }: Props) {
   const region = displayCoords.length ? routeRegion(displayCoords) : undefined;
   const { date: recordDate, time: recordTime } = parseRecordDateTime(record.startTime);
 
-  const maxPace = record.segmentPaces?.length ? Math.max(...record.segmentPaces) : 0;
-  const minPace = record.segmentPaces?.length ? Math.min(...record.segmentPaces) : 0;
+  const validPaces = (record.segmentPaces ?? []).filter((p) => p > 0);
+  const maxPace = validPaces.length ? Math.max(...validPaces) : 0;
+  const minPace = validPaces.length ? Math.min(...validPaces) : 0;
   const paceRange = maxPace - minPace || 0.01;
 
   const handleShare = async () => {
@@ -187,10 +188,10 @@ export default function RunCompleteScreen({ route, navigation }: Props) {
       <View style={styles.section}>
         <View style={styles.sectionRow}>
           <Text style={styles.sectionTitle}>구간 페이스</Text>
-          <Text style={styles.sectionCaption}>{record.segmentPaces?.length ?? 0}개 구간</Text>
+          <Text style={styles.sectionCaption}>{validPaces.length}개 구간</Text>
         </View>
         <View style={styles.segmentList}>
-          {(record.segmentPaces ?? []).map((pace, i) => {
+          {validPaces.map((pace, i) => {
             const barWidth = 20 + (1 - (pace - minPace) / paceRange) * 80;
             const isFastest = pace === minPace;
             const isSlowest = pace === maxPace;

@@ -43,8 +43,9 @@ export default function RecordDetailScreen({ route, navigation }: Props) {
 
   const coords = (fullRecord.gpsData ?? []).map((p) => ({ latitude: p.latitude, longitude: p.longitude }));
   const region = coords.length ? routeRegion(coords) : undefined;
-  const maxPace = fullRecord.segmentPaces?.length ? Math.max(...fullRecord.segmentPaces) : 0;
-  const minPace = fullRecord.segmentPaces?.length ? Math.min(...fullRecord.segmentPaces) : 0;
+  const validPaces = (fullRecord.segmentPaces ?? []).filter((p) => p > 0);
+  const maxPace = validPaces.length ? Math.max(...validPaces) : 0;
+  const minPace = validPaces.length ? Math.min(...validPaces) : 0;
   const paceRange = maxPace - minPace || 0.01;
 
   if (loading) {
@@ -79,7 +80,7 @@ export default function RecordDetailScreen({ route, navigation }: Props) {
         <View style={styles.heroStatRow}>
           <View style={styles.heroStat}>
             <Text style={styles.heroStatValue}>
-              {formatPaceSeconds(fullRecord.fastestPace ?? (minPace > 0 ? minPace : 0))}
+              {formatPaceSeconds(minPace > 0 ? minPace : (fullRecord.fastestPace ?? 0))}
             </Text>
             <Text style={styles.heroStatLabel}>최고 페이스</Text>
           </View>
@@ -90,7 +91,7 @@ export default function RecordDetailScreen({ route, navigation }: Props) {
           </View>
           <View style={styles.heroStatDivider} />
           <View style={styles.heroStat}>
-            <Text style={styles.heroStatValue}>{fullRecord.district ?? '-'}</Text>
+            <Text style={styles.heroStatValue}>{fullRecord.region ?? fullRecord.district ?? '-'}</Text>
             <Text style={styles.heroStatLabel}>지역</Text>
           </View>
         </View>
@@ -129,7 +130,7 @@ export default function RecordDetailScreen({ route, navigation }: Props) {
             <Text style={styles.routeOverlayName} numberOfLines={1}>
               {fullRecord.courseName ?? '자유 달리기'}
             </Text>
-            {fullRecord.district ? <Text style={styles.routeOverlayMeta}>{fullRecord.district}</Text> : null}
+            {(fullRecord.region ?? fullRecord.district) ? <Text style={styles.routeOverlayMeta}>{fullRecord.region ?? fullRecord.district}</Text> : null}
           </View>
         </View>
       </View>
@@ -138,10 +139,10 @@ export default function RecordDetailScreen({ route, navigation }: Props) {
       <View style={styles.section}>
         <View style={styles.sectionHeader}>
           <Text style={styles.sectionTitle}>구간별 페이스</Text>
-          <Text style={styles.sectionCaption}>{fullRecord.segmentPaces?.length ?? 0}개 구간</Text>
+          <Text style={styles.sectionCaption}>{validPaces.length}개 구간</Text>
         </View>
         <View style={styles.segmentList}>
-          {(fullRecord.segmentPaces ?? []).map((pace, index) => {
+          {validPaces.map((pace, index) => {
             const barWidth = 20 + (1 - (pace - minPace) / paceRange) * 80;
             const isFastest = pace === minPace;
             const isSlowest = pace === maxPace;

@@ -150,7 +150,7 @@ public class RecordService {
             return List.of(0, 0, 0, 0);
         }
 
-        double quarterDistance = totalDistance / 4.0;
+        double quarterDistance = totalDistance * 1000 / 4.0; // totalDistance(km) → meters
 
         List<Integer> paces = new ArrayList<>();
 
