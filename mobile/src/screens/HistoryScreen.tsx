@@ -1065,61 +1065,6 @@ const styles = StyleSheet.create({
   pickerMonthTextDisabled: {
     color: '#C4C4C6',
   },
-  // 달력 월/연 서브 토글
-  calSubToggleWrap: {
-    flexDirection: 'row',
-    backgroundColor: '#F2F3F5',
-    borderRadius: 10,
-    padding: 3,
-    marginBottom: 10,
-    alignSelf: 'flex-start',
-    gap: 2,
-  },
-  calSubBtn: {
-    paddingHorizontal: 16,
-    paddingVertical: 6,
-    borderRadius: 8,
-  },
-  calSubBtnActive: {
-    backgroundColor: '#FFFFFF',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.08,
-    shadowRadius: 3,
-    elevation: 2,
-  },
-  calSubBtnText: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: '#8E8E93',
-  },
-  calSubBtnTextActive: {
-    color: '#000000',
-  },
-  // 연별 뷰
-  yearContent: {
-    paddingHorizontal: 20,
-    paddingTop: 8,
-    paddingBottom: 48,
-  },
-  yearGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 12,
-  },
-  yearMonthCard: {
-    width: '30%',
-    flexGrow: 1,
-    minHeight: 110,
-    borderRadius: 18,
-    backgroundColor: '#F5F5F7',
-    padding: 14,
-    alignItems: 'center',
-    gap: 3,
-  },
-  yearMonthCardActive: {
-    backgroundColor: '#55B86A',
-  },
   yearMonthCardFuture: {
     opacity: 0.3,
   },

@@ -615,10 +615,6 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     backgroundColor: colors.mutedCard,
   },
-  cautionList: {
-    gap: 10,
-    marginTop: 13,
-  },
   cautionItem: {
     flexDirection: 'row',
     alignItems: 'flex-start',

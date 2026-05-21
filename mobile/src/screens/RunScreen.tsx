@@ -220,7 +220,7 @@ export default function RunScreen({ route, navigation }: Props) {
       alive = false;
       sub?.remove();
     };
-  }, [hasForegroundPermission, runState]);
+  }, [hasForegroundPermission, runState, course?.routeCoordinates]);
 
   const formatTime = (sec: number) => {
     const h = Math.floor(sec / 3600);

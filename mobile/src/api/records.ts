@@ -57,7 +57,7 @@ function mapDetailToRecord(r: RecordDetailResponse): RunRecord {
     calories: r.calories,
     gpsData: r.gpsData ?? undefined,
     region: r.region ?? undefined,
-    segmentPaces: r.segmentPaces ? r.segmentPaces.replace(/[\[\]\s]/g, '').split(',').map(Number) : undefined,
+    segmentPaces: r.segmentPaces ? r.segmentPaces.split(/[[\]\s,]+/).filter(Boolean).map(Number) : undefined,
   };
 }
 
