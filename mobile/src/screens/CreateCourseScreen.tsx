@@ -1,20 +1,15 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors } from '../theme';
-import { difficultyLabel, formatDistance } from '../lib/format';
+import { formatDistance } from '../lib/format';
 import { createCourse } from '../api/courses';
+import { getRecordById } from '../api/records';
 import { useToast } from '../components/Toast';
 import type { RunStackScreenProps } from '../navigation/types';
 
 type Props = RunStackScreenProps<'CreateCourse'>;
-
-const DIFFICULTY_OPTIONS: { value: number; color: string }[] = [
-  { value: 2, color: '#34C759' },
-  { value: 3, color: '#FF9500' },
-  { value: 5, color: '#FF3B30' },
-];
 
 export default function CreateCourseScreen({ route, navigation }: Props) {
   const { record } = route.params;
@@ -25,8 +20,15 @@ export default function CreateCourseScreen({ route, navigation }: Props) {
   const [shape, setShape] = useState('');
   const [description, setDescription] = useState('');
   const [caution, setCaution] = useState('');
-  const [difficulty, setDifficulty] = useState(3);
   const [submitting, setSubmitting] = useState(false);
+  const [region, setRegion] = useState<string | undefined>(record.region ?? record.district);
+
+  useEffect(() => {
+    if (region) return;
+    getRecordById(record.id).then((r) => {
+      if (r?.region) setRegion(r.region);
+    }).catch(() => {});
+  }, [record.id, region]);
 
   const canSave = name.trim().length > 0 && shape.trim().length > 0;
 
@@ -88,7 +90,7 @@ export default function CreateCourseScreen({ route, navigation }: Props) {
           </View>
           <View style={styles.summaryDivider} />
           <View style={styles.summaryStat}>
-            <Text style={styles.summaryStatValue}>{record.district ?? '서울'}</Text>
+            <Text style={styles.summaryStatValue} numberOfLines={2}>{region ?? '-'}</Text>
             <Text style={styles.summaryStatLabel}>출발 지역</Text>
           </View>
           <View style={styles.summaryDivider} />
@@ -129,28 +131,6 @@ export default function CreateCourseScreen({ route, navigation }: Props) {
           maxLength={10}
         />
         <Text style={styles.fieldHint}>지도에서 봤을 때 어떤 모양인지 적어주세요</Text>
-      </View>
-
-      {/* 난이도 */}
-      <View style={styles.fieldSection}>
-        <Text style={styles.fieldLabel}>난이도</Text>
-        <View style={styles.difficultyRow}>
-          {DIFFICULTY_OPTIONS.map((opt) => (
-            <TouchableOpacity
-              key={opt.value}
-              style={[
-                styles.difficultyBtn,
-                difficulty === opt.value && { backgroundColor: opt.color, borderColor: opt.color },
-              ]}
-              onPress={() => setDifficulty(opt.value)}
-              activeOpacity={0.8}
-            >
-              <Text style={[styles.difficultyBtnText, difficulty === opt.value && styles.difficultyBtnTextActive]}>
-                {difficultyLabel(opt.value)}
-              </Text>
-            </TouchableOpacity>
-          ))}
-        </View>
       </View>
 
       {/* 한줄 소개 */}
@@ -225,11 +205,6 @@ const styles = StyleSheet.create({
   input: { backgroundColor: colors.mutedCard, borderRadius: 14, paddingHorizontal: 16, paddingVertical: 14, fontSize: 15, color: colors.text, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line },
   textarea: { minHeight: 96, textAlignVertical: 'top' },
   cautionInput: { backgroundColor: colors.softWarn, borderColor: '#FFDAB9' },
-
-  difficultyRow: { flexDirection: 'row', gap: 10 },
-  difficultyBtn: { flex: 1, paddingVertical: 12, borderRadius: 12, borderWidth: 1.5, borderColor: colors.line, alignItems: 'center', backgroundColor: '#fff' },
-  difficultyBtnText: { fontSize: 14, fontWeight: '700', color: colors.subtext },
-  difficultyBtnTextActive: { color: '#fff' },
 
   primaryBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: 17, backgroundColor: colors.primary, paddingVertical: 17 },
   primaryBtnDisabled: { backgroundColor: '#F0F1F3' },
