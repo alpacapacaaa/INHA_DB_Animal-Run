@@ -1,6 +1,7 @@
 package com.shaperun.domain.record.repository;
 
 import com.shaperun.domain.record.dto.BriefRecordProjection;
+import com.shaperun.domain.record.dto.ProfileSummaryProjection;
 import com.shaperun.domain.record.entity.Record;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -16,7 +17,7 @@ import org.springframework.data.repository.query.Param;
 public interface RecordRepository extends JpaRepository<Record, Long> {
 
     //date와 일치하는 러닝 기록 List형태로 return, :는 sql 인젝션을 막기 위해 사용
-    //러닝 목록
+    //러닝  목록
     @Query(value = """
             SELECT
                 record_id AS id,
@@ -106,5 +107,33 @@ public interface RecordRepository extends JpaRepository<Record, Long> {
 
     @Query("SELECT COALESCE(AVG(r.averagePace), 0) FROM Record r WHERE r.userId = :userId")
     double avgAveragePaceByUserId(@Param("userId") Long userId);
+
+    //runCount, totalDistance
+    @Query(value = """
+    SELECT
+        COUNT(*) AS runCount,
+        COALESCE(SUM(distance), 0) AS totalDistance
+    FROM records
+    WHERE user_id = :userId
+      AND (
+            :period = 'ALL'
+         OR (:period = 'DAILY'
+             AND start_time >= CURRENT_DATE
+             AND start_time < CURRENT_DATE + INTERVAL '1 day')
+         OR (:period = 'WEEKLY'
+             AND start_time >= date_trunc('week', CURRENT_DATE)
+             AND start_time < date_trunc('week', CURRENT_DATE) + INTERVAL '1 week')
+         OR (:period = 'MONTHLY'
+             AND start_time >= date_trunc('month', CURRENT_DATE)
+             AND start_time < date_trunc('month', CURRENT_DATE) + INTERVAL '1 month')
+         OR (:period = 'YEARLY'
+             AND start_time >= date_trunc('year', CURRENT_DATE)
+             AND start_time < date_trunc('year', CURRENT_DATE) + INTERVAL '1 year')
+      )
+    """, nativeQuery = true)
+    ProfileSummaryProjection findProfileSummary(
+        @Param("userId") Long userId,
+        @Param("period") String period
+    );
 }
 

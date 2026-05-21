@@ -1,3 +1,4 @@
+/*
 package com.shaperun.domain.course.controller;
 
 import com.shaperun.domain.course.dto.request.CourseReviewRequest;
@@ -93,3 +94,4 @@ public class CourseReviewController {
         );
     }
 }
+*/

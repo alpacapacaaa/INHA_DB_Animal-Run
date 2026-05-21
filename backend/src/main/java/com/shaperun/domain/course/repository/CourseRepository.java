@@ -27,8 +27,6 @@ public interface CourseRepository extends JpaRepository<Course, Long> {
         distance,
         region,
         start_point,
-        grade_by_official,
-        grade_by_user,
         likes,
         run_count,
         caution,
@@ -44,12 +42,6 @@ public interface CourseRepository extends JpaRepository<Course, Long> {
         r.distance,
         r.region,
         r.start_point,
-        CASE
-            WHEN r.distance <= 0 THEN 0.0
-            WHEN r.distance >= 10.0 THEN 5.0
-            ELSE ROUND((r.distance * 0.5)::numeric, 1)
-        END,
-        0.0,
         0,
         0,
         :caution,
@@ -163,6 +155,31 @@ public interface CourseRepository extends JpaRepository<Course, Long> {
         @Param("id") Long id,
         @Param("latitude") Double latitude,
         @Param("longitude") Double longitude
+    );
+
+    @Query(value = """
+    SELECT
+        course_id AS id,
+        name AS name,
+        gps_data AS gpsData,
+        region AS region,
+        distance AS distance,
+        likes AS likes,
+        is_official AS isOfficial,
+        run_count AS runCount
+    FROM courses
+    WHERE user_id = :userId
+    ORDER BY course_id DESC
+    """,
+        countQuery = """
+    SELECT COUNT(*)
+    FROM courses
+    WHERE user_id = :userId
+    """,
+        nativeQuery = true)
+    Page<CourseSearchProjection> findMyCourses(
+        @Param("userId") Long userId,
+        Pageable pageable
     );
 
     //runCount 업데이트
