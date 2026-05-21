@@ -7,6 +7,7 @@ import com.shaperun.domain.course.entity.Course;
 import com.shaperun.domain.course.entity.CourseReview;
 import com.shaperun.domain.course.repository.CourseRepository;
 import com.shaperun.domain.course.repository.CourseReviewRepository;
+import com.shaperun.global.jwt.UserProvider;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -21,14 +22,15 @@ public class CourseReviewService {
 
     private final CourseRepository courseRepository;
     private final CourseReviewRepository courseReviewRepository;
-
+    private final UserProvider userProvider;
     // 리뷰 작성
     @Transactional
     public void createReview(CourseReviewRequest request) {
+        Long userId = userProvider.getUserId();
 
         boolean alreadyReviewed =
                 courseReviewRepository.findByUserIdAndCourseId(
-                        request.userId(),
+                        userId,
                         request.courseId()
                 ).isPresent();
 
@@ -46,7 +48,7 @@ public class CourseReviewService {
                 );
 
         CourseReview review = CourseReview.builder()
-                .userId(request.userId())
+                .userId(userId)
                 .gradeByUser(request.gradeByUser())
                 .content(request.content())
                 .course(course)
@@ -59,10 +61,8 @@ public class CourseReviewService {
 
     // 리뷰 삭제
     @Transactional
-    public void deleteReview(
-            Long reviewId,
-            Long userId
-    ) {
+    public void deleteReview(Long reviewId) {
+        Long userId = userProvider.getUserId();
 
         CourseReview review =
                 courseReviewRepository.findById(reviewId)
@@ -107,26 +107,12 @@ public class CourseReviewService {
                 .map(CourseReviewResponse::new);
     }
 
-    // 평균 평점 재계산
-    private void updateCourseGrade(Course course) {
-
-        Double average =
-                courseReviewRepository.calculateAverageGrade(
-                        course.getId()
-                );
-
-        if (average == null) {
-            average = 0.0;
-        }
-
-        course.updateGradeByUser(average);
-    }
-
     @Transactional
     public void updateReview(
             Long reviewId,
             CourseReviewUpdateRequest request
     ) {
+        Long userId = userProvider.getUserId();
 
         CourseReview review =
                 courseReviewRepository.findById(reviewId)
@@ -136,7 +122,7 @@ public class CourseReviewService {
                                 )
                         );
 
-        if (!review.getUserId().equals(request.userId())) {
+        if (!review.getUserId().equals(userId)) {
             throw new IllegalArgumentException(
                     "본인의 리뷰만 수정할 수 있습니다."
             );
@@ -148,5 +134,20 @@ public class CourseReviewService {
         );
 
         updateCourseGrade(review.getCourse());
+    }
+
+    // 평균 평점 재계산
+    private void updateCourseGrade(Course course) {
+
+        Double average =
+            courseReviewRepository.calculateAverageGrade(
+                course.getId()
+            );
+
+        if (average == null) {
+            average = 0.0;
+        }
+
+        course.updateGradeByUser(average);
     }
 }

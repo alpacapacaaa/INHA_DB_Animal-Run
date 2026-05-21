@@ -13,10 +13,11 @@ public class CourseFindResponse {
     private final Long id;
     private final String name;
     private final List<BriefGpsResponse> gpsData;
-    private final String shape;
     private final String region;
     private final Double distance;
     private final Integer likes;
+    private final Double distanceFromUser;
+    private final Boolean isOfficial;
 
     public CourseFindResponse(
         CourseSearchProjection projection,
@@ -25,9 +26,10 @@ public class CourseFindResponse {
         this.id = projection.getId();
         this.name = projection.getName();
         this.gpsData = gpsConverter.convertWktToBriefList(projection.getGpsData());
-        this.shape = projection.getShape();
         this.region = projection.getRegion();
         this.distance = projection.getDistance();
         this.likes = projection.getLikes();
+        this.distanceFromUser = projection.getDistanceFromUser();
+        this.isOfficial = projection.getIsOfficial();
     }
 }

@@ -41,11 +41,10 @@ public class CourseReviewController {
     // 리뷰 삭제
     @DeleteMapping("/{reviewId}")
     public ResponseEntity<String> deleteReview(
-            @PathVariable Long reviewId,
-            @RequestParam Long userId
+            @PathVariable Long reviewId
     ) {
 
-        courseReviewService.deleteReview(reviewId, userId);
+        courseReviewService.deleteReview(reviewId);
 
         return ResponseEntity.ok(
                 "리뷰가 삭제되었습니다."

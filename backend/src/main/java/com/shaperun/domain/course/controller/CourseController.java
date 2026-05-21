@@ -1,6 +1,7 @@
 package com.shaperun.domain.course.controller;
 
 import com.shaperun.domain.course.dto.request.CourseCreateRequest;
+import com.shaperun.domain.course.dto.request.CourseDetailRequest;
 import com.shaperun.domain.course.dto.request.CourseFindRequest;
 import com.shaperun.domain.course.dto.response.CourseDetailResponse;
 import com.shaperun.domain.course.dto.response.CourseFindResponse;
@@ -15,6 +16,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -47,9 +49,17 @@ public class CourseController {
     // 코스 상세 조회
     @GetMapping("/{courseId}")
     public ResponseEntity<CourseDetailResponse> getCourseDetail(
-            @PathVariable Long courseId
+        @PathVariable Long courseId,
+        @RequestParam Double latitude,
+        @RequestParam Double longitude
     ) {
-        CourseDetailResponse response = courseService.getCourseDetail(courseId);
+        CourseDetailRequest request = new CourseDetailRequest(
+            courseId,
+            latitude,
+            longitude
+        );
+
+        CourseDetailResponse response   = courseService.getCourseDetail(request);
 
         return ResponseEntity.ok(response);
     }
