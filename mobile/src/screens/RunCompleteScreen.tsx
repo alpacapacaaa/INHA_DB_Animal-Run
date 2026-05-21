@@ -40,7 +40,7 @@ export default function RunCompleteScreen({ route, navigation }: Props) {
         void addShoeDistance(list[0].id, record.distance).catch(() => { /* no-op */ });
       }
     }).catch(() => { /* no shoes */ });
-  }, []);
+  }, [record.distance]);
 
   const trailCoords = (record.gpsData ?? []).map((p) => ({ latitude: p.latitude, longitude: p.longitude }));
   const guideCoords = course?.routeCoordinates ?? [];

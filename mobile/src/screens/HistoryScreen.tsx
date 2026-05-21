@@ -1065,53 +1065,6 @@ const styles = StyleSheet.create({
   pickerMonthTextDisabled: {
     color: '#C4C4C6',
   },
-  yearMonthCardFuture: {
-    opacity: 0.3,
-  },
-  yearMonthLabel: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: '#8E8E93',
-  },
-  yearMonthLabelActive: {
-    color: '#FFFFFF',
-  },
-  yearMonthKm: {
-    fontSize: 22,
-    fontWeight: '900',
-    color: '#FFFFFF',
-    letterSpacing: -0.5,
-    marginTop: 4,
-  },
-  yearMonthKmUnit: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: 'rgba(255,255,255,0.75)',
-  },
-  yearMonthDots: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'center',
-    gap: 3,
-    marginTop: 6,
-  },
-  yearMonthDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: 'rgba(255,255,255,0.65)',
-  },
-  yearMonthCount: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: 'rgba(255,255,255,0.75)',
-    marginTop: 2,
-  },
-  yearMonthEmpty: {
-    fontSize: 16,
-    color: '#C4C4C6',
-    marginTop: 8,
-  },
   // 더 보기 버튼
   loadMoreBtn: {
     marginTop: 20,

@@ -39,7 +39,7 @@ export default function RecordDetailScreen({ route, navigation }: Props) {
     getRecordById(record.id).then((r) => {
       if (r) setFullRecord(r);
     }).finally(() => setLoading(false));
-  }, [record.id]);
+  }, [record.id, record.gpsData]);
 
   const coords = (fullRecord.gpsData ?? []).map((p) => ({ latitude: p.latitude, longitude: p.longitude }));
   const region = coords.length ? routeRegion(coords) : undefined;
@@ -225,8 +225,6 @@ const styles = StyleSheet.create({
   segmentPace: { width: 52, fontSize: 14, fontWeight: '700', color: colors.text, textAlign: 'right' },
   segmentPaceFastest: { color: colors.accentDeep },
   segmentPaceSlowest: { color: '#CC7700' },
-  reviewCard: { borderRadius: 16, backgroundColor: colors.card, padding: 16, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line },
-  reviewText: { fontSize: 14, lineHeight: 22, color: colors.subtext },
   registerBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: 17, backgroundColor: colors.primary, paddingVertical: 17 },
   registerBtnText: { fontSize: 15, fontWeight: '800', color: colors.card },
 });
