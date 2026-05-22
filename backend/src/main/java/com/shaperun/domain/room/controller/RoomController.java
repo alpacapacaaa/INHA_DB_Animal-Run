@@ -84,7 +84,7 @@ public class RoomController {
         return ResponseEntity.ok(ApiResponse.success("방에서 나갔습니다."));
     }
 
-    @PatchMapping("/{roomId}/host")
+    @PatchMapping("/{roomId}/host/{newHostId}")
     public ResponseEntity<ApiResponse<Void>> delegateHost(
             @PathVariable Long roomId,
             @PathVariable Long newHostId) {
