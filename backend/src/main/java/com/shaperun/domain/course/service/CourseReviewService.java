@@ -1,4 +1,4 @@
-package com.shaperun.domain.course.service;
+/*package com.shaperun.domain.course.service;
 
 import com.shaperun.domain.course.dto.request.CourseReviewRequest;
 import com.shaperun.domain.course.dto.request.CourseReviewUpdateRequest;
@@ -151,3 +151,4 @@ public class CourseReviewService {
         course.updateGradeByUser(average);
     }
 }
+*/

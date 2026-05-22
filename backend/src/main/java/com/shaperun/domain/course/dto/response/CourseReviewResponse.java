@@ -1,4 +1,4 @@
-package com.shaperun.domain.course.dto.response;
+/*package com.shaperun.domain.course.dto.response;
 
 import com.shaperun.domain.course.entity.CourseReview;
 import lombok.Getter;
@@ -26,3 +26,4 @@ public class CourseReviewResponse {
         this.reviewedDate = review.getReviewedDate();
     }
 }
+*/

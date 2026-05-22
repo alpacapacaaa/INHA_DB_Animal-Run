@@ -1,4 +1,4 @@
-package com.shaperun.domain.course.dto.request;
+/*package com.shaperun.domain.course.dto.request;
 
 
 import jakarta.validation.constraints.Max;
@@ -20,3 +20,4 @@ public record CourseReviewRequest(
         String content
 ) {
 }
+*/

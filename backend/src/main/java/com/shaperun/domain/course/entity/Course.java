@@ -39,14 +39,6 @@ public class Course {
     @Column(length = 1000)
     private String description;
 
-    @Column(name = "grade_by_official")
-    @Builder.Default
-    private Double gradeByOfficial = 0.0;
-
-    @Column(name = "grade_by_user")
-    @Builder.Default
-    private Double gradeByUser = 0.0;
-
     @Column(nullable = false, length = 100)
     private String shape;
 
@@ -86,7 +78,4 @@ public class Course {
         }
     }
 
-    public void updateGradeByUser(Double gradeByUser) {
-        this.gradeByUser = gradeByUser;
-    }
 }

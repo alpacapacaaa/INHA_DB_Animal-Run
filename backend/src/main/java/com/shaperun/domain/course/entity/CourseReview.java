@@ -1,4 +1,4 @@
-package com.shaperun.domain.course.entity;
+/*package com.shaperun.domain.course.entity;
 
 
 import jakarta.persistence.Column;
@@ -65,3 +65,4 @@ public class CourseReview {
         this.content = content;
     }
 }
+*/

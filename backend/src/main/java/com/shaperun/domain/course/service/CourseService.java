@@ -82,6 +82,19 @@ public class CourseService {
         return new CourseDetailResponse(projection, gpsConverter);
     }
 
+    @Transactional(readOnly = true)
+    public Page<CourseFindResponse> getMyCourses(Pageable pageable) {
+
+        Long userId = userProvider.getUserId();
+
+        Page<CourseSearchProjection> coursePage =
+            courseRepository.findMyCourses(userId, pageable);
+
+        return coursePage.map(projection ->
+            new CourseFindResponse(projection, gpsConverter)
+        );
+    }
+
     // 코스 삭제
     @Transactional
     public void deleteCourse(Long courseId) {

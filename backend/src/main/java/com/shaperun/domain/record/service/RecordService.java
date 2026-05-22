@@ -4,6 +4,8 @@ import com.shaperun.domain.record.dto.BriefRecordProjection;
 import com.shaperun.domain.record.dto.BriefRecordRequest;
 import com.shaperun.domain.record.dto.BriefRecordResponse;
 import com.shaperun.domain.record.dto.PeriodType;
+import com.shaperun.domain.record.dto.ProfileSummaryProjection;
+import com.shaperun.domain.record.dto.ProfileSummaryResponse;
 import com.shaperun.domain.record.dto.RecordDetailResponse;
 import com.shaperun.domain.record.dto.RecordRequest;
 import com.shaperun.domain.record.entity.Record;
@@ -22,6 +24,8 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Comparator;
 import java.util.List;
 
 @Service
@@ -113,7 +117,7 @@ public class RecordService {
             .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 러닝 기록입니다. ID: " + id));
 
         List<BriefGpsResponse> gpsData = gpsConverter.convertWktToBriefList(record.getGpsData());
-
+        List<Integer> segmentPacesList = parseSegmentPaces(record.getSegmentPaces());
         return new RecordDetailResponse(
             record.getId(),
             record.getCourseId(),
@@ -127,7 +131,9 @@ public class RecordService {
             record.getCalories(),
             gpsData,
             record.getRegion(),
-            record.getSegmentPaces()
+            segmentPacesList,
+            findFastestPace(segmentPacesList),
+            findSlowestPace((segmentPacesList))
         );
     }
 
@@ -137,6 +143,23 @@ public class RecordService {
         if (recordRepository.deleteRecord(id) == 0) {
             throw new IllegalArgumentException("삭제하려는 기록이 존재하지 않습니다. ID: " + id);
         }
+    }
+
+    @Transactional(readOnly = true)
+    public ProfileSummaryResponse getProfileSummary(PeriodType period) {
+
+        Long userId = userProvider.getUserId();
+
+        ProfileSummaryProjection projection =
+            recordRepository.findProfileSummary(
+                userId,
+                period.name()
+            );
+
+        return new ProfileSummaryResponse(
+            projection.getRunCount(),
+            projection.getTotalDistance()
+        );
     }
 
     //내부 로직
@@ -216,6 +239,35 @@ public class RecordService {
         }
 
         return totalDistance;
+    }
+
+    private List<Integer> parseSegmentPaces(String segmentPaces) {
+        if (segmentPaces == null || segmentPaces.isBlank()) {
+            return List.of();
+        }
+
+        return Arrays.stream(
+                segmentPaces
+                    .replace("[", "")
+                    .replace("]", "")
+                    .split(",")
+            )
+            .map(String::trim)
+            .filter(value -> !value.isBlank())
+            .map(Integer::parseInt)
+            .toList();
+    }
+
+    private Integer findFastestPace(List<Integer> segmentPaces) {
+        return segmentPaces.stream()
+            .min(Comparator.naturalOrder())
+            .orElse(null);
+    }
+
+    private Integer findSlowestPace(List<Integer> segmentPaces) {
+        return segmentPaces.stream()
+            .max(Comparator.naturalOrder())
+            .orElse(null);
     }
 
     private int calculateTotalTimeSecond(List<GpsRequest> gpsData) {
