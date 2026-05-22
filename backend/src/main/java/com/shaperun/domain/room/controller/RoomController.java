@@ -5,6 +5,7 @@ import com.shaperun.domain.room.dto.RoomResponseDto;
 import com.shaperun.domain.room.service.RoomService;
 import com.shaperun.global.response.ApiResponse;
 import jakarta.validation.Valid;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.ResponseEntity;
@@ -24,6 +25,12 @@ import org.springframework.web.bind.annotation.RestController;
 public class RoomController {
 
     private final RoomService roomService;
+
+    @GetMapping("/my")
+    public ResponseEntity<ApiResponse<List<RoomResponseDto.RoomListItem>>> getMyRooms() {
+        String email = SecurityContextHolder.getContext().getAuthentication().getName();
+        return ResponseEntity.ok(ApiResponse.success("내 방 목록 조회가 완료되었습니다.", roomService.getMyRooms(email)));
+    }
 
     @GetMapping
     public ResponseEntity<ApiResponse<RoomResponseDto.RoomListResponse>> getRooms(Pageable pageable) {

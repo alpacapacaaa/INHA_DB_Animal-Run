@@ -38,6 +38,17 @@ public class RoomService {
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
 
+    public List<RoomResponseDto.RoomListItem> getMyRooms(String email) {
+        User user = userRepository.findByEmail(email)
+                .orElseThrow(() -> new CustomException(ErrorCode.USER_NOT_FOUND));
+        return roomMemberRepository.findByUserId(user.getUserId()).stream()
+                .map(m -> roomRepository.findById(m.getRoomId())
+                        .map(room -> RoomConverter.toRoomListItem(
+                                room, (int) roomMemberRepository.countByRoomId(room.getRoomId())))
+                        .orElseThrow(() -> new CustomException(ErrorCode.ROOM_NOT_FOUND)))
+                .toList();
+    }
+
     public RoomResponseDto.RoomListResponse getRooms(Pageable pageable) {
         Page<Room> page = roomRepository.findAll(pageable);
         List<RoomResponseDto.RoomListItem> content = page.getContent().stream()
