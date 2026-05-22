@@ -52,4 +52,12 @@ public class RoomRequestDto {
         @NotNull
         private Boolean accept;
     }
+
+    @Getter
+    @NoArgsConstructor
+    public static class JoinByInviteRequest {
+
+        @NotBlank
+        private String inviteCode;
+    }
 }

@@ -36,7 +36,17 @@ public enum ErrorCode {
     ROOM_FULL(400, "방 정원이 초과되었습니다."),
 
     // Shoe
-    SHOE_NOT_FOUND(404, "러닝화를 찾을 수 없습니다.");
+    SHOE_NOT_FOUND(404, "러닝화를 찾을 수 없습니다."),
+
+    // Notice
+    NOTICE_NOT_FOUND(404, "공지를 찾을 수 없습니다."),
+
+    // Vote
+    VOTE_NOT_FOUND(404, "투표를 찾을 수 없습니다."),
+    VOTE_OPTION_NOT_FOUND(404, "투표 선택지를 찾을 수 없습니다."),
+    ALREADY_VOTED(409, "이미 투표에 참여했습니다."),
+    VOTE_CLOSED(400, "마감된 투표입니다."),
+    INVALID_VOTE_OPTION(400, "해당 투표의 선택지가 아닙니다.");
 
     private final int status;
     private final String message;

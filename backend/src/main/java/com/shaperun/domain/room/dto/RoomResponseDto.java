@@ -1,5 +1,6 @@
 package com.shaperun.domain.room.dto;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import com.shaperun.domain.room.enums.JoinType;
 import com.shaperun.domain.room.enums.RoomRole;
 import java.time.LocalDate;
@@ -13,6 +14,7 @@ public class RoomResponseDto {
     @Builder
     public static class RoomListItem {
 
+        @JsonProperty("id")
         private Long roomId;
         private String inviteCode;
         private String title;
@@ -37,7 +39,9 @@ public class RoomResponseDto {
     @Builder
     public static class RoomMemberInfo {
 
+        @JsonProperty("id")
         private Long userId;
+        @JsonProperty("name")
         private String userName;
         private RoomRole role;
     }
@@ -46,7 +50,9 @@ public class RoomResponseDto {
     @Builder
     public static class JoinRequestInfo {
 
+        @JsonProperty("id")
         private Long requestId;
+        @JsonProperty("userId")
         private Long userId;
         private String userName;
         private LocalDate requestedAt;
@@ -56,6 +62,7 @@ public class RoomResponseDto {
     @Builder
     public static class RoomDetailResponse {
 
+        @JsonProperty("id")
         private Long roomId;
         private String inviteCode;
         private String title;
