@@ -86,6 +86,21 @@ public class RoomService {
     }
 
     @Transactional
+    public void joinByInviteCode(String email, RoomRequestDto.JoinByInviteRequest req) {
+        Room room = roomRepository.findByInviteCode(req.getInviteCode())
+                .orElseThrow(() -> new CustomException(ErrorCode.ROOM_NOT_FOUND));
+        User user = userRepository.findByEmail(email)
+                .orElseThrow(() -> new CustomException(ErrorCode.USER_NOT_FOUND));
+        if (roomMemberRepository.existsByRoomIdAndUserId(room.getRoomId(), user.getUserId())) {
+            throw new CustomException(ErrorCode.ALREADY_IN_ROOM);
+        }
+        if (roomMemberRepository.countByRoomId(room.getRoomId()) >= room.getMaxParticipants()) {
+            throw new CustomException(ErrorCode.ROOM_FULL);
+        }
+        roomMemberRepository.save(RoomConverter.toRoomMember(user.getUserId(), room.getRoomId(), RoomRole.MEMBER));
+    }
+
+    @Transactional
     public void joinRoom(String email, Long roomId, RoomRequestDto.JoinRoomRequest req) {
         Room room = roomRepository.findById(roomId)
                 .orElseThrow(() -> new CustomException(ErrorCode.ROOM_NOT_FOUND));

@@ -43,6 +43,14 @@ public class RoomController {
         return ResponseEntity.ok(ApiResponse.success("방이 생성되었습니다.", roomService.createRoom(email, req)));
     }
 
+    @PostMapping("/invite")
+    public ResponseEntity<ApiResponse<Void>> joinByInviteCode(
+            @RequestBody @Valid RoomRequestDto.JoinByInviteRequest req) {
+        String email = SecurityContextHolder.getContext().getAuthentication().getName();
+        roomService.joinByInviteCode(email, req);
+        return ResponseEntity.ok(ApiResponse.success("방에 참여했습니다."));
+    }
+
     @PostMapping("/{roomId}/join")
     public ResponseEntity<ApiResponse<Void>> joinRoom(
             @PathVariable Long roomId,
