@@ -80,6 +80,20 @@ export default function RunScreen({ route, navigation }: Props) {
   const elapsedRef = useRef(0);
   const prevCoordRef = useRef<{ latitude: number; longitude: number } | null>(null);
   const distanceLogRef = useRef<{ cumDistKm: number; elapsedSec: number }[]>([]);
+  // sheet를 제외한 가시 영역 중앙으로 지도 이동
+  const animateToUser = useCallback((coord: { latitude: number; longitude: number }) => {
+    const LAT_DELTA = 0.014;
+    const latOffset = sheetHeightRef.current > 0
+      ? (sheetHeightRef.current / 2) * (LAT_DELTA / screenHeight)
+      : 0;
+    mapRef.current?.animateToRegion({
+      latitude: coord.latitude - latOffset,
+      longitude: coord.longitude,
+      latitudeDelta: LAT_DELTA,
+      longitudeDelta: 0.014,
+    }, 600);
+  }, [screenHeight]);
+
   // unmount 시 백그라운드 태스크 정리
   useEffect(() => {
     return () => {
@@ -155,20 +169,6 @@ export default function RunScreen({ route, navigation }: Props) {
       setCurrentCoord({ latitude: last.latitude, longitude: last.longitude });
     } catch { /* 버퍼 없으면 무시 */ }
   }, []);
-
-  // sheet를 제외한 가시 영역 중앙으로 지도 이동
-  const animateToUser = useCallback((coord: { latitude: number; longitude: number }) => {
-    const LAT_DELTA = 0.014;
-    const latOffset = sheetHeightRef.current > 0
-      ? (sheetHeightRef.current / 2) * (LAT_DELTA / screenHeight)
-      : 0;
-    mapRef.current?.animateToRegion({
-      latitude: coord.latitude - latOffset,
-      longitude: coord.longitude,
-      latitudeDelta: LAT_DELTA,
-      longitudeDelta: 0.014,
-    }, 600);
-  }, [screenHeight]);
 
   // 포그라운드 복귀 감지
   useEffect(() => {

@@ -2,15 +2,19 @@ import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import * as Location from 'expo-location';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getMe, updateProfile, deleteAccount, logout } from '../api/auth';
 import { getRecords } from '../api/records';
 import { getShoes } from '../api/shoes';
-import { fetchCourses, deleteCourse } from '../api/courses';
+import { getMyCourses, deleteCourse } from '../api/courses';
 import { colors } from '../theme';
-import { formatDistance, formatDuration, formatPaceSeconds } from '../lib/format';
+import { formatDistance } from '../lib/format';
 import { useToast } from '../components/Toast';
 import type { RunRecord, RunningShoe, Course } from '../types';
 import type { MyPageStackScreenProps } from '../navigation/types';
+
+export const USER_LOCATION_KEY = 'userLocation';
 
 type Props = MyPageStackScreenProps<'MyPageHome'>;
 
@@ -30,14 +34,6 @@ function getKmLevel(totalKm: number) {
   return { ...level, next, progress, remaining };
 }
 
-function formatRecordDate(startTime: string) {
-  const [, month, day] = (startTime.split('T')[0] ?? '').split('-');
-  return `${Number(month)}월 ${Number(day)}일`;
-}
-
-function getRunType(record: RunRecord) {
-  return record.courseName ?? '자유 런';
-}
 
 export default function MyPageScreen({ navigation }: Props) {
   const insets = useSafeAreaInsets();
@@ -51,14 +47,14 @@ export default function MyPageScreen({ navigation }: Props) {
   const [loading, setLoading] = useState(true);
   const [editModal, setEditModal] = useState(false);
   const [editName, setEditName] = useState('');
-  const [recordModalVisible, setRecordModalVisible] = useState(false);
   const [courseModalVisible, setCourseModalVisible] = useState(false);
+  const [savedLocationLabel, setSavedLocationLabel] = useState<string | null>(null);
 
   const loadProfile = useCallback(async () => {
     try {
       setLoading(true);
-      const [profile, { records: recs }, shoeList, courseList] = await Promise.all([
-        getMe(), getRecords(0, 200), getShoes(), fetchCourses({ size: 100 }),
+      const [profile, { records: recs }, shoeList, { courses: courseList }] = await Promise.all([
+        getMe(), getRecords(0, 200), getShoes(), getMyCourses(0, 100),
       ]);
       setName(profile.name);
       setLevelTested(profile.levelTested);
@@ -75,9 +71,39 @@ export default function MyPageScreen({ navigation }: Props) {
 
   useEffect(() => { void loadProfile(); }, [loadProfile]);
 
+  useEffect(() => {
+    AsyncStorage.getItem(USER_LOCATION_KEY).then((raw) => {
+      if (!raw) return;
+      try {
+        const { label } = JSON.parse(raw) as { latitude: number; longitude: number; label?: string };
+        if (label) setSavedLocationLabel(label);
+      } catch { /* ignore */ }
+    }).catch(() => {});
+  }, []);
+
+  const handleSaveLocation = useCallback(async () => {
+    const { status } = await Location.requestForegroundPermissionsAsync();
+    if (status !== 'granted') {
+      showToast('위치 권한이 필요해요.', 'error');
+      return;
+    }
+    try {
+      const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+      const { latitude, longitude } = pos.coords;
+      const [geocode] = await Location.reverseGeocodeAsync({ latitude, longitude }).catch(() => [null]);
+      const label = geocode
+        ? [geocode.region, geocode.district || geocode.subregion].filter(Boolean).join(' ')
+        : `${latitude.toFixed(4)}, ${longitude.toFixed(4)}`;
+      await AsyncStorage.setItem(USER_LOCATION_KEY, JSON.stringify({ latitude, longitude, label }));
+      setSavedLocationLabel(label);
+      showToast('내 위치가 저장됐어요.');
+    } catch {
+      showToast('위치를 가져오지 못했어요.', 'error');
+    }
+  }, [showToast]);
+
   const totalDistance = records.reduce((s, r) => s + r.distance, 0);
   const kmLevel = getKmLevel(totalDistance);
-  const sortedRecords = [...records].sort((a, b) => b.startTime.localeCompare(a.startTime));
 
   async function saveEditName() {
     if (!editName.trim()) { showToast('이름을 입력해주세요.', 'error'); return; }
@@ -104,16 +130,16 @@ export default function MyPageScreen({ navigation }: Props) {
       onPress: () => navigation.navigate('LevelTest'),
     },
     {
+      label: '내 위치 저장',
+      value: savedLocationLabel ?? '미설정',
+      icon: 'location-outline' as const,
+      onPress: () => { void handleSaveLocation(); },
+    },
+    {
       label: '신발 모아보기',
       value: `${shoes.length}개`,
       icon: 'footsteps-outline' as const,
       onPress: () => navigation.navigate('Shoes'),
-    },
-    {
-      label: '기록 모아보기',
-      value: `${records.length}개`,
-      icon: 'documents-outline' as const,
-      onPress: () => setRecordModalVisible(true),
     },
     {
       label: '내가 등록한 코스',
@@ -245,13 +271,6 @@ export default function MyPageScreen({ navigation }: Props) {
         </View>
       </ScrollView>
 
-      <RecordArchiveModal
-        visible={recordModalVisible}
-        records={sortedRecords}
-        totalCount={records.length}
-        onClose={() => setRecordModalVisible(false)}
-      />
-
       <CourseArchiveModal
         visible={courseModalVisible}
         courses={myCourses}
@@ -303,41 +322,6 @@ export default function MyPageScreen({ navigation }: Props) {
   );
 }
 
-function RecordArchiveModal({
-  visible,
-  records,
-  totalCount,
-  onClose,
-}: {
-  visible: boolean;
-  records: RunRecord[];
-  totalCount: number;
-  onClose: () => void;
-}) {
-  const insets = useSafeAreaInsets();
-
-  return (
-    <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
-      <View style={[styles.recordModal, { paddingTop: insets.top + 14 }]}>
-        <View style={styles.recordModalTop}>
-          <TouchableOpacity style={styles.recordBackButton} activeOpacity={0.72} onPress={onClose}>
-            <Ionicons name="chevron-back" size={25} color={colors.text} />
-          </TouchableOpacity>
-          <View>
-            <Text style={styles.recordModalTitle}>기록 모아보기</Text>
-            <Text style={styles.recordModalSub}>전체 기록 {totalCount}개</Text>
-          </View>
-        </View>
-
-        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.recordResults}>
-          {records.map((record) => (
-            <RecordResultItem key={record.id} record={record} />
-          ))}
-        </ScrollView>
-      </View>
-    </Modal>
-  );
-}
 
 function CourseArchiveModal({
   visible,
@@ -427,35 +411,6 @@ function CourseArchiveModal({
   );
 }
 
-function RecordResultItem({ record }: { record: RunRecord }) {
-  return (
-    <View style={styles.recordResultRow}>
-      <View style={styles.recordResultFallback}>
-        <Ionicons name="walk-outline" size={24} color={colors.subtext} />
-      </View>
-
-      <View style={styles.recordResultText}>
-        <Text style={styles.recordResultDate}>{formatRecordDate(record.startTime)} {record.startTime.split('T')[1]?.slice(0, 5)}</Text>
-        <Text style={styles.recordResultName} numberOfLines={1}>{record.courseName ?? '자유 달리기'}</Text>
-        <Text style={styles.recordResultMeta} numberOfLines={1}>
-          {getRunType(record)} · {record.district ?? '위치 미지정'} · {formatDuration(record.elapsedTime)}
-        </Text>
-        <View style={styles.recordResultMetrics}>
-          <View style={styles.recordMetricPill}>
-            <Ionicons name="walk-outline" size={12} color={colors.subtext} />
-            <Text style={styles.recordMetricText}>{formatDistance(record.distance)}km</Text>
-          </View>
-          <View style={styles.recordMetricPill}>
-            <Ionicons name="speedometer-outline" size={12} color={colors.subtext} />
-            <Text style={styles.recordMetricText}>{formatPaceSeconds(record.averagePace)}/km</Text>
-          </View>
-        </View>
-      </View>
-
-      <Ionicons name="chevron-forward" size={18} color="#C7CCD1" />
-    </View>
-  );
-}
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.card },
@@ -502,22 +457,6 @@ const styles = StyleSheet.create({
   recordModalTitle: { fontSize: 21, lineHeight: 28, fontWeight: '900', color: colors.text },
   recordModalSub: { marginTop: 2, fontSize: 12, lineHeight: 17, fontWeight: '700', color: colors.subtext },
   recordResults: { paddingBottom: 36, gap: 12 },
-  recordResultRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    borderWidth: 1,
-    borderColor: colors.line,
-    borderRadius: 16,
-    padding: 10,
-    backgroundColor: colors.card,
-  },
-  recordResultFallback: { width: 68, height: 68, borderRadius: 12, backgroundColor: colors.mutedCard, alignItems: 'center', justifyContent: 'center' },
-  recordResultText: { flex: 1, gap: 3 },
-  recordResultDate: { fontSize: 11, lineHeight: 15, fontWeight: '800', color: '#A7ADB4' },
-  recordResultName: { fontSize: 15, lineHeight: 20, fontWeight: '900', color: colors.text },
-  recordResultMeta: { fontSize: 12, lineHeight: 17, fontWeight: '700', color: colors.subtext },
-  recordResultMetrics: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 4 },
   recordMetricPill: { flexDirection: 'row', alignItems: 'center', gap: 4, borderRadius: 999, backgroundColor: colors.mutedCard, paddingHorizontal: 8, paddingVertical: 5 },
   recordMetricText: { fontSize: 11, lineHeight: 15, fontWeight: '800', color: colors.subtext },
 

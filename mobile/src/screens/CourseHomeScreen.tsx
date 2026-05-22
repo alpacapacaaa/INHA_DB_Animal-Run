@@ -18,7 +18,9 @@ import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import MapView, { Marker, Polyline } from 'react-native-maps';
 import * as Location from 'expo-location';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { fetchCourses } from '../api/courses';
+import { USER_LOCATION_KEY } from './MyPageScreen';
 import { colors } from '../theme';
 import { difficultyLabel, formatDistance } from '../lib/format';
 import type { Course } from '../types';
@@ -223,7 +225,15 @@ export default function CourseHomeScreen({ navigation }: Props) {
   const loadCourses = useCallback(async () => {
     try {
       setLoading(true);
-      const data = await fetchCourses({ size: 100 });
+      let locationParams: { latitude?: number; longitude?: number } = {};
+      const raw = await AsyncStorage.getItem(USER_LOCATION_KEY).catch(() => null);
+      if (raw) {
+        try {
+          const saved = JSON.parse(raw) as { latitude: number; longitude: number };
+          locationParams = { latitude: saved.latitude, longitude: saved.longitude };
+        } catch { /* ignore */ }
+      }
+      const data = await fetchCourses({ size: 100, ...locationParams });
       setCourses(data);
     } catch {
       Alert.alert('오류', '코스 목록을 불러오지 못했어요.');

@@ -23,6 +23,8 @@ interface RecordDetailResponse {
   gpsData: { latitude: number; longitude: number }[] | null;
   region: string | null;
   segmentPaces: string | null;
+  fastestPace: number | null;
+  slowestPace: number | null;
 }
 
 interface PagedResponse<T> {
@@ -58,6 +60,8 @@ function mapDetailToRecord(r: RecordDetailResponse): RunRecord {
     gpsData: r.gpsData ?? undefined,
     region: r.region ?? undefined,
     segmentPaces: r.segmentPaces ? r.segmentPaces.split(/[[\]\s,]+/).filter(Boolean).map(Number) : undefined,
+    fastestPace: r.fastestPace ?? undefined,
+    slowestPace: r.slowestPace ?? undefined,
   };
 }
 
@@ -86,7 +90,7 @@ export async function saveRecord(record: Omit<RunRecord, 'id'>): Promise<RunReco
     longitude: pt.longitude,
     timestamp: pt.timestamp ?? new Date().toISOString().slice(0, 19),
   }));
-  await client.post('/api/records', {
+  const { data } = await client.post<{ recordId: number }>('/api/records', {
     courseId: record.courseId ?? null,
     crewId: record.crewId ?? null,
     name: record.courseName ?? null,
@@ -99,14 +103,7 @@ export async function saveRecord(record: Omit<RunRecord, 'id'>): Promise<RunReco
     calories: record.calories,
     gpsData,
   });
-  try {
-    const { data } = await client.get<PagedResponse<BriefRecordResponse>>('/api/records', {
-      params: { page: 0, size: 1 },
-    });
-    const latest = data.content?.[0];
-    if (latest) return { ...record, id: latest.id };
-  } catch { /* fallback to temp id */ }
-  return { ...record, id: Date.now() };
+  return { ...record, id: data.recordId };
 }
 
 export async function deleteRecord(id: number): Promise<void> {

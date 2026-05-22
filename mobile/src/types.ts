@@ -49,8 +49,8 @@ export interface RunRecord {
   gpsData?: { latitude: number; longitude: number; timestamp?: string }[];
   region?: string;
   segmentPaces?: number[];
-  // UI-only
   fastestPace?: number;
+  slowestPace?: number;
   district?: string;
 }
 
@@ -107,6 +107,7 @@ export interface Room {
   pace: number;
   scheduleDays: string;
   maxParticipants: number;
+  currentParticipants?: number;
   members: RoomMember[];
   notices: ChatMessage[];
   votes: RoomVote[];

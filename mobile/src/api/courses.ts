@@ -88,6 +88,16 @@ export async function fetchCourses(params?: CourseListParams): Promise<Course[]>
   return (data.content ?? []).map(mapCourse);
 }
 
+export async function getMyCourses(page = 0, size = 10): Promise<{ courses: Course[]; totalPages: number }> {
+  const { data } = await client.get<PagedResponse<CourseFindResponse>>('/api/courses/my', {
+    params: { page, size },
+  });
+  return {
+    courses: (data.content ?? []).map(mapCourse),
+    totalPages: data.totalPages ?? 0,
+  };
+}
+
 export async function getCourseDetail(
   id: number,
   userLocation?: { latitude: number; longitude: number },

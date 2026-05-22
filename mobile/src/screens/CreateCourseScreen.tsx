@@ -99,10 +99,7 @@ export default function CreateCourseScreen({ route, navigation }: Props) {
             <Text style={styles.summaryStatLabel}>출발 시간</Text>
           </View>
         </View>
-        <View style={styles.gpsNote}>
-          <Ionicons name="information-circle-outline" size={14} color={colors.subtext} />
-          <Text style={styles.gpsNoteText}>GPS 경로는 백엔드 연동 후 자동 저장돼요</Text>
-        </View>
+
       </View>
 
       {/* 코스 이름 */}
@@ -195,8 +192,6 @@ const styles = StyleSheet.create({
   summaryStatValue: { fontSize: 18, fontWeight: '900', color: colors.text },
   summaryStatLabel: { fontSize: 11, color: colors.subtext, fontWeight: '600' },
   summaryDivider: { width: StyleSheet.hairlineWidth, height: 30, backgroundColor: colors.line },
-  gpsNote: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  gpsNoteText: { fontSize: 12, color: colors.subtext },
 
   fieldSection: { gap: 8 },
   fieldLabel: { fontSize: 15, fontWeight: '700', color: colors.text },
