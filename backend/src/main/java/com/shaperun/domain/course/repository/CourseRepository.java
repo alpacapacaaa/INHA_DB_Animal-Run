@@ -30,7 +30,9 @@ public interface CourseRepository extends JpaRepository<Course, Long> {
         likes,
         run_count,
         caution,
-        is_official
+        is_official,
+        grade_by_official,
+        grade_by_user
     )
     SELECT
         :userId,
@@ -45,7 +47,9 @@ public interface CourseRepository extends JpaRepository<Course, Long> {
         0,
         0,
         :caution,
-        :isOfficial
+        :isOfficial,
+        0.0,
+        0.0
     FROM records r
     WHERE r.record_id = :recordId
     """, nativeQuery = true)

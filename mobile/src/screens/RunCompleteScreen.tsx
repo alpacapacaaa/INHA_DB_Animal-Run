@@ -28,19 +28,36 @@ function routeRegion(coords: { latitude: number; longitude: number }[]) {
 
 export default function RunCompleteScreen({ route, navigation }: Props) {
   const { record, course } = route.params;
+  const [shoes, setShoes] = useState<RunningShoe[]>([]);
+  const [selectedIdx, setSelectedIdx] = useState(0);
   const [shoe, setShoe] = useState<RunningShoe | undefined>(undefined);
   const [shoeAccent, setShoeAccent] = useState(SHOE_ACCENTS[0]);
+  const [shoeApplied, setShoeApplied] = useState(false);
   const insets = useSafeAreaInsets();
 
   useEffect(() => {
     getShoes().then((list) => {
       if (list.length > 0) {
+        setShoes(list);
         setShoe(list[0]);
-        setShoeAccent(SHOE_ACCENTS[0 % SHOE_ACCENTS.length]);
-        void addShoeDistance(list[0].id, record.distance).catch(() => { /* no-op */ });
+        setShoeAccent(SHOE_ACCENTS[0]);
       }
     }).catch(() => { /* no shoes */ });
-  }, [record.distance]);
+  }, []);
+
+  const cycleShoe = () => {
+    const nextIdx = (selectedIdx + 1) % shoes.length;
+    setSelectedIdx(nextIdx);
+    setShoe(shoes[nextIdx]);
+    setShoeAccent(SHOE_ACCENTS[nextIdx % SHOE_ACCENTS.length]);
+  };
+
+  const handleApplyShoe = () => {
+    if (!shoe || shoeApplied) return;
+    void addShoeDistance(shoe.id, record.distance)
+      .then(() => setShoeApplied(true))
+      .catch(() => { /* no-op */ });
+  };
 
   const trailCoords = (record.gpsData ?? []).map((p) => ({ latitude: p.latitude, longitude: p.longitude }));
   const guideCoords = course?.routeCoordinates ?? [];
@@ -177,10 +194,21 @@ export default function RunCompleteScreen({ route, navigation }: Props) {
                 </Text>
               </Text>
             </View>
-            <View style={styles.shoeDistBadge}>
-              <Text style={styles.shoeDistText}>+{formatDistance(record.distance)}km</Text>
-            </View>
+            {shoeApplied ? (
+              <View style={styles.shoeDistBadge}>
+                <Text style={styles.shoeDistText}>+{formatDistance(record.distance)}km</Text>
+              </View>
+            ) : shoes.length > 1 ? (
+              <TouchableOpacity style={styles.shoeSwapBtn} onPress={cycleShoe}>
+                <Ionicons name="swap-horizontal-outline" size={18} color={colors.text} />
+              </TouchableOpacity>
+            ) : null}
           </View>
+          {!shoeApplied && (
+            <TouchableOpacity style={styles.applyShoeBtn} onPress={handleApplyShoe}>
+              <Text style={styles.applyShoeBtnText}>이 신발로 기록</Text>
+            </TouchableOpacity>
+          )}
         </View>
       )}
 
@@ -324,6 +352,9 @@ const styles = StyleSheet.create({
   shoeHighlight: { fontWeight: '800', color: colors.text },
   shoeDistBadge: { backgroundColor: '#E8F5EC', borderRadius: 10, paddingHorizontal: 10, paddingVertical: 6 },
   shoeDistText: { fontSize: 13, fontWeight: '800', color: colors.accentDeep },
+  shoeSwapBtn: { width: 36, height: 36, borderRadius: 12, backgroundColor: colors.mutedCard, alignItems: 'center', justifyContent: 'center' },
+  applyShoeBtn: { marginTop: 10, borderRadius: 14, backgroundColor: colors.primary, paddingVertical: 13, alignItems: 'center' },
+  applyShoeBtnText: { fontSize: 14, fontWeight: '800', color: colors.card },
 
   // 구간 페이스
   segmentList: { gap: 0 },

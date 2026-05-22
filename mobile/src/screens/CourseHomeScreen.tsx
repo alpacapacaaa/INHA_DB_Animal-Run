@@ -3,7 +3,6 @@ import {
   ActivityIndicator,
   Alert,
   Image,
-  ImageBackground,
   Linking,
   Modal,
   Pressable,
@@ -30,6 +29,18 @@ type Props = CourseStackScreenProps<'CourseHome'>;
 type SortType = 'likes' | 'distance';
 
 const MAP_SEOUL = { latitude: 37.5665, longitude: 126.9780, latitudeDelta: 0.15, longitudeDelta: 0.15 };
+
+function routeRegionForCard(coords: { latitude: number; longitude: number }[], pad = 0.008) {
+  if (!coords?.length) return MAP_SEOUL;
+  const lats = coords.map((c) => c.latitude);
+  const lngs = coords.map((c) => c.longitude);
+  return {
+    latitude: (Math.min(...lats) + Math.max(...lats)) / 2,
+    longitude: (Math.min(...lngs) + Math.max(...lngs)) / 2,
+    latitudeDelta: Math.max(Math.max(...lats) - Math.min(...lats) + pad, pad),
+    longitudeDelta: Math.max(Math.max(...lngs) - Math.min(...lngs) + pad, pad),
+  };
+}
 
 function haversineKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
   const R = 6371;
@@ -458,11 +469,29 @@ export default function CourseHomeScreen({ navigation }: Props) {
       </View>
 
       {featuredCourse && <TouchableOpacity activeOpacity={0.9} onPress={() => goToCourse(featuredCourse)}>
-        <ImageBackground
-          source={featuredCourse.coverImageUrl ? { uri: featuredCourse.coverImageUrl } : undefined}
-          style={[styles.featured, !featuredCourse.coverImageUrl && { backgroundColor: featuredCourse.coverColor }]}
-          imageStyle={styles.featuredImage}
-        >
+        <View style={styles.featured}>
+          {featuredCourse.routeCoordinates.length > 1 ? (
+            <MapView
+              style={StyleSheet.absoluteFill}
+              region={routeRegionForCard(featuredCourse.routeCoordinates)}
+              scrollEnabled={false}
+              zoomEnabled={false}
+              pitchEnabled={false}
+              rotateEnabled={false}
+              pointerEvents="none"
+              mapType="mutedStandard"
+            >
+              <Polyline
+                coordinates={featuredCourse.routeCoordinates}
+                strokeColor={featuredCourse.isOfficial ? '#007AFF' : colors.accent}
+                strokeWidth={5}
+                lineCap="round"
+                lineJoin="round"
+              />
+            </MapView>
+          ) : (
+            <View style={[StyleSheet.absoluteFill, { backgroundColor: featuredCourse.coverColor }]} />
+          )}
           <View style={styles.featuredOverlay} />
           <View style={styles.featuredTop}>
             <View style={styles.featuredBadge}>
@@ -478,7 +507,7 @@ export default function CourseHomeScreen({ navigation }: Props) {
               <Metric icon="heart-outline" value={featuredCourse.likes.toLocaleString()} />
             </View>
           </View>
-        </ImageBackground>
+        </View>
       </TouchableOpacity>}
 
       <View style={styles.finderPanel}>
@@ -637,11 +666,30 @@ function CourseCard({
 
   return (
     <TouchableOpacity style={styles.courseCard} activeOpacity={0.86} onPress={onPress}>
-      {course.coverImageUrl ? (
-        <Image source={{ uri: course.coverImageUrl }} resizeMode="cover" style={styles.courseImage} />
-      ) : (
-        <View style={[styles.courseImage, { backgroundColor: course.coverColor }]} />
-      )}
+      <View style={styles.courseImage}>
+        {course.routeCoordinates.length > 1 ? (
+          <MapView
+            style={StyleSheet.absoluteFill}
+            region={routeRegionForCard(course.routeCoordinates)}
+            scrollEnabled={false}
+            zoomEnabled={false}
+            pitchEnabled={false}
+            rotateEnabled={false}
+            pointerEvents="none"
+            mapType="mutedStandard"
+          >
+            <Polyline
+              coordinates={course.routeCoordinates}
+              strokeColor={course.isOfficial ? '#007AFF' : colors.accent}
+              strokeWidth={4}
+              lineCap="round"
+              lineJoin="round"
+            />
+          </MapView>
+        ) : (
+          <View style={[StyleSheet.absoluteFill, { backgroundColor: course.coverColor }]} />
+        )}
+      </View>
       <View style={styles.courseBody}>
         <View style={styles.courseTop}>
           <View style={{ flex: 1 }}>
@@ -1271,6 +1319,7 @@ const styles = StyleSheet.create({
     width: '100%',
     height: 136,
     backgroundColor: colors.mutedCard,
+    overflow: 'hidden',
   },
   courseBody: {
     padding: 14,

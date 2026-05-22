@@ -91,7 +91,7 @@ export default function RecordDetailScreen({ route, navigation }: Props) {
           </View>
           <View style={styles.heroStatDivider} />
           <View style={styles.heroStat}>
-            <Text style={styles.heroStatValue}>{fullRecord.region ?? fullRecord.district ?? '-'}</Text>
+            <Text style={styles.heroStatValue} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>{fullRecord.region ?? fullRecord.district ?? '-'}</Text>
             <Text style={styles.heroStatLabel}>지역</Text>
           </View>
         </View>
@@ -130,7 +130,7 @@ export default function RecordDetailScreen({ route, navigation }: Props) {
             <Text style={styles.routeOverlayName} numberOfLines={1}>
               {fullRecord.courseName ?? '자유 달리기'}
             </Text>
-            {(fullRecord.region ?? fullRecord.district) ? <Text style={styles.routeOverlayMeta}>{fullRecord.region ?? fullRecord.district}</Text> : null}
+            {(fullRecord.region ?? fullRecord.district) ? <Text style={styles.routeOverlayMeta} numberOfLines={1}>{fullRecord.region ?? fullRecord.district}</Text> : null}
           </View>
         </View>
       </View>
