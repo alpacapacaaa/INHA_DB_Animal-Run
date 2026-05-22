@@ -120,74 +120,58 @@ INSERT INTO records (
 -- 코스 1: 잠실 한강공원 루프 (record 1번에서)
 INSERT INTO courses (
   user_id, record_id, name, shape, description,
-  grade_by_official, grade_by_user, likes, run_count,
-  gps_data, start_point, distance, region
-) VALUES (
+  likes, run_count, gps_data, start_point, distance, region, caution, is_official
+) SELECT
   1,
   (SELECT record_id FROM records WHERE name = '잠실 한강공원 러닝' AND user_id = 1 LIMIT 1),
-  '잠실 한강공원 루프',
-  '루프',
+  '잠실 한강공원 루프', '루프',
   '잠실 한강공원을 따라 이어지는 5km 루프 코스. 평탄한 길로 초보자도 부담 없이 완주할 수 있어요. 일출 시간대 추천.',
-  4.2, 0.0, 128, 34,
+  128, 34,
   (SELECT gps_data FROM records WHERE name = '잠실 한강공원 러닝' AND user_id = 1 LIMIT 1),
   ST_SetSRID(ST_MakePoint(127.0713, 37.5153), 4326),
-  5.2,
-  '서울특별시 송파구'
-);
+  5.2, '서울특별시 송파구', NULL, false;
 
 -- 코스 2: 서울숲 힐링 코스 (record 2번에서)
 INSERT INTO courses (
   user_id, record_id, name, shape, description,
-  grade_by_official, grade_by_user, likes, run_count,
-  gps_data, start_point, distance, region
-) VALUES (
+  likes, run_count, gps_data, start_point, distance, region, caution, is_official
+) SELECT
   1,
   (SELECT record_id FROM records WHERE name = '서울숲 가볍게' AND user_id = 1 LIMIT 1),
-  '서울숲 힐링 코스',
-  '루프',
+  '서울숲 힐링 코스', '루프',
   '서울숲 공원을 한 바퀴 도는 3km 코스. 나무 사이 산책로가 아름답고, 아이들과 함께하기에도 좋아요.',
-  4.5, 0.0, 256, 87,
+  256, 87,
   (SELECT gps_data FROM records WHERE name = '서울숲 가볍게' AND user_id = 1 LIMIT 1),
   ST_SetSRID(ST_MakePoint(127.0374, 37.5444), 4326),
-  3.1,
-  '서울특별시 성동구'
-);
+  3.1, '서울특별시 성동구', NULL, false;
 
 -- 코스 3: 반포 한강 석양 코스 (record 3번에서)
 INSERT INTO courses (
   user_id, record_id, name, shape, description,
-  grade_by_official, grade_by_user, likes, run_count,
-  gps_data, start_point, distance, region
-) VALUES (
+  likes, run_count, gps_data, start_point, distance, region, caution, is_official
+) SELECT
   2,
   (SELECT record_id FROM records WHERE name = '반포 한강 석양 러닝' AND user_id = 2 LIMIT 1),
-  '반포 한강 석양 코스',
-  '왕복',
+  '반포 한강 석양 코스', '왕복',
   '반포 한강공원에서 출발해 강을 따라 달리는 4.5km 왕복 코스. 저녁 석양이 아름다운 명소로 러너들에게 사랑받는 코스.',
-  4.0, 0.0, 89, 22,
+  89, 22,
   (SELECT gps_data FROM records WHERE name = '반포 한강 석양 러닝' AND user_id = 2 LIMIT 1),
   ST_SetSRID(ST_MakePoint(126.9972, 37.5094), 4326),
-  4.5,
-  '서울특별시 서초구'
-);
+  4.5, '서울특별시 서초구', NULL, false;
 
 -- 코스 4: 남산 야경 코스 (record 4번에서)
 INSERT INTO courses (
   user_id, record_id, name, shape, description,
-  grade_by_official, grade_by_user, likes, run_count,
-  gps_data, start_point, distance, region
-) VALUES (
+  likes, run_count, gps_data, start_point, distance, region, caution, is_official
+) SELECT
   3,
   (SELECT record_id FROM records WHERE name = '남산 야경 러닝' AND user_id = 3 LIMIT 1),
-  '남산 야경 코스',
-  '루프',
+  '남산 야경 코스', '루프',
   '남산 순환도로를 따라 달리는 4km 코스. 야경이 아름다워 저녁 러닝으로 인기. 오르막 구간이 있어 중급자 이상 추천.',
-  4.8, 0.0, 412, 156,
+  412, 156,
   (SELECT gps_data FROM records WHERE name = '남산 야경 러닝' AND user_id = 3 LIMIT 1),
   ST_SetSRID(ST_MakePoint(126.9882, 37.5512), 4326),
-  4.0,
-  '서울특별시 용산구'
-);
+  4.0, '서울특별시 용산구', '오르막 구간 주의', false;
 
 -- ============================================================
 -- 4. 러닝화
