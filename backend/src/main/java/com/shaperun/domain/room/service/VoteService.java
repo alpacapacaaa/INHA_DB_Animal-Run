@@ -138,6 +138,7 @@ public class VoteService {
         }
         RoomVote vote = roomVoteRepository.findById(voteId)
                 .orElseThrow(() -> new CustomException(ErrorCode.VOTE_NOT_FOUND));
+        voteResultRepository.findByVoteId(voteId).forEach(voteResultRepository::delete);
         voteOptionRepository.findByVoteId(voteId).forEach(voteOptionRepository::delete);
         roomVoteRepository.delete(vote);
     }

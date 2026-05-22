@@ -102,6 +102,9 @@ public interface RecordRepository extends JpaRepository<Record, Long> {
         nativeQuery = true)
     Optional<Record> findRecordDetail(@Param("id") Long id);
 
+    @Query(value = "SELECT MAX(record_id) FROM records WHERE user_id = :userId", nativeQuery = true)
+    Long findMaxRecordIdByUserId(@Param("userId") Long userId);
+
     @Query("SELECT r FROM Record r WHERE r.userId = :userId ORDER BY r.startTime DESC")
     List<Record> findAllByUserId(@Param("userId") Long userId);
 
