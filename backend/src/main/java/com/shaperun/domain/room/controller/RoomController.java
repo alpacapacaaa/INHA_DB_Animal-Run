@@ -5,6 +5,7 @@ import com.shaperun.domain.room.dto.RoomResponseDto;
 import com.shaperun.domain.room.service.RoomService;
 import com.shaperun.global.response.ApiResponse;
 import jakarta.validation.Valid;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.ResponseEntity;
@@ -25,6 +26,12 @@ public class RoomController {
 
     private final RoomService roomService;
 
+    @GetMapping("/my")
+    public ResponseEntity<ApiResponse<List<RoomResponseDto.RoomListItem>>> getMyRooms() {
+        String email = SecurityContextHolder.getContext().getAuthentication().getName();
+        return ResponseEntity.ok(ApiResponse.success("내 방 목록 조회가 완료되었습니다.", roomService.getMyRooms(email)));
+    }
+
     @GetMapping
     public ResponseEntity<ApiResponse<RoomResponseDto.RoomListResponse>> getRooms(Pageable pageable) {
         return ResponseEntity.ok(ApiResponse.success("방 목록 조회가 완료되었습니다.", roomService.getRooms(pageable)));
@@ -41,6 +48,14 @@ public class RoomController {
             @RequestBody @Valid RoomRequestDto.CreateRoomRequest req) {
         String email = SecurityContextHolder.getContext().getAuthentication().getName();
         return ResponseEntity.ok(ApiResponse.success("방이 생성되었습니다.", roomService.createRoom(email, req)));
+    }
+
+    @PostMapping("/invite")
+    public ResponseEntity<ApiResponse<Void>> joinByInviteCode(
+            @RequestBody @Valid RoomRequestDto.JoinByInviteRequest req) {
+        String email = SecurityContextHolder.getContext().getAuthentication().getName();
+        roomService.joinByInviteCode(email, req);
+        return ResponseEntity.ok(ApiResponse.success("방에 참여했습니다."));
     }
 
     @PostMapping("/{roomId}/join")

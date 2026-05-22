@@ -38,6 +38,17 @@ public class RoomService {
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
 
+    public List<RoomResponseDto.RoomListItem> getMyRooms(String email) {
+        User user = userRepository.findByEmail(email)
+                .orElseThrow(() -> new CustomException(ErrorCode.USER_NOT_FOUND));
+        return roomMemberRepository.findByUserId(user.getUserId()).stream()
+                .map(m -> roomRepository.findById(m.getRoomId())
+                        .map(room -> RoomConverter.toRoomListItem(
+                                room, (int) roomMemberRepository.countByRoomId(room.getRoomId())))
+                        .orElseThrow(() -> new CustomException(ErrorCode.ROOM_NOT_FOUND)))
+                .toList();
+    }
+
     public RoomResponseDto.RoomListResponse getRooms(Pageable pageable) {
         Page<Room> page = roomRepository.findAll(pageable);
         List<RoomResponseDto.RoomListItem> content = page.getContent().stream()
@@ -83,6 +94,21 @@ public class RoomService {
         Room room = roomRepository.save(RoomConverter.toRoom(req, generateInviteCode(), encodedPassword));
         roomMemberRepository.save(RoomConverter.toRoomMember(host.getUserId(), room.getRoomId(), RoomRole.HOST));
         return RoomConverter.toCreateRoomResponse(room);
+    }
+
+    @Transactional
+    public void joinByInviteCode(String email, RoomRequestDto.JoinByInviteRequest req) {
+        Room room = roomRepository.findByInviteCode(req.getInviteCode())
+                .orElseThrow(() -> new CustomException(ErrorCode.ROOM_NOT_FOUND));
+        User user = userRepository.findByEmail(email)
+                .orElseThrow(() -> new CustomException(ErrorCode.USER_NOT_FOUND));
+        if (roomMemberRepository.existsByRoomIdAndUserId(room.getRoomId(), user.getUserId())) {
+            throw new CustomException(ErrorCode.ALREADY_IN_ROOM);
+        }
+        if (roomMemberRepository.countByRoomId(room.getRoomId()) >= room.getMaxParticipants()) {
+            throw new CustomException(ErrorCode.ROOM_FULL);
+        }
+        roomMemberRepository.save(RoomConverter.toRoomMember(user.getUserId(), room.getRoomId(), RoomRole.MEMBER));
     }
 
     @Transactional
