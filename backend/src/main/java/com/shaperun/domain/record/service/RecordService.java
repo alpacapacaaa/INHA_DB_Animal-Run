@@ -40,7 +40,7 @@ public class RecordService {
 
     //러닝 기록 저장
     @Transactional
-    public void insertRecord(RecordRequest request) {
+    public Long insertRecord(RecordRequest request) {
         Long userId = userProvider.getUserId();
         LineString gpsData = gpsConverter.convertToLineString(request.gpsData());
         GpsRequest startPoint = request.gpsData().getFirst();
@@ -78,6 +78,8 @@ public class RecordService {
         if (request.courseId() != null) {
             courseRepository.increaseRunCount(request.courseId());
         }
+
+        return recordRepository.findMaxRecordIdByUserId(userId);
     }
 
     //periodType에 맞게 기록들 리턴
@@ -173,7 +175,7 @@ public class RecordService {
             return List.of(0, 0, 0, 0);
         }
 
-        double quarterDistance = totalDistance / 4.0;
+        double quarterDistance = totalDistance * 1000 / 4.0; // totalDistance(km) → meters
 
         List<Integer> paces = new ArrayList<>();
 

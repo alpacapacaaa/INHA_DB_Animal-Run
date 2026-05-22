@@ -1,5 +1,6 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
+  ActivityIndicator,
   Alert,
   KeyboardAvoidingView,
   Modal,
@@ -15,17 +16,21 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { mockRooms } from '../data/mockData';
-import type { ChatMessage, Room, RoomVote } from '../types';
+import {
+  getRoomById, leaveRoom, handleJoinRequest, kickMember,
+  getNotices, createNotice, deleteNotice as apiDeleteNotice,
+  getVotes, createVote, deleteVote as apiDeleteVote,
+  castVote as apiCastVote, closeVote as apiCloseVote,
+  deleteRoom as apiDeleteRoom,
+} from '../api/rooms';
+import { getStoredUserId } from '../api/auth';
+import type { Room, RoomVote } from '../types';
 import { colors } from '../theme';
 import { useToast } from '../components/Toast';
 import type { RecruitStackScreenProps } from '../navigation/types';
 
 type Props = RecruitStackScreenProps<'RoomDetail'>;
 type Tab = '공지' | '투표' | '멤버';
-
-const MY_ID = 'user1';
-const MY_NAME = '백선웅';
 
 function initials(name: string): string {
   return name.slice(-1);
@@ -36,10 +41,9 @@ export default function RoomDetailScreen({ route, navigation }: Props) {
   const insets = useSafeAreaInsets();
   const { showToast } = useToast();
 
-  const [room, setRoom] = useState<Room>(() => {
-    const found = mockRooms.find((r) => r.id === roomId);
-    return JSON.parse(JSON.stringify(found ?? mockRooms[0]));
-  });
+  const [room, setRoom] = useState<Room | null>(null);
+  const [myId, setMyId] = useState('');
+  const [loading, setLoading] = useState(true);
 
   const [activeTab, setActiveTab] = useState<Tab>('공지');
   const [noticeInput, setNoticeInput] = useState('');
@@ -49,54 +53,117 @@ export default function RoomDetailScreen({ route, navigation }: Props) {
   const [newVoteQuestion, setNewVoteQuestion] = useState('');
   const [newVoteOptions, setNewVoteOptions] = useState(['', '']);
 
-  const isHost = room.members.find((m) => m.id === MY_ID)?.role === 'host';
+  useEffect(() => {
+    async function load() {
+      try {
+        const [data, userId, notices, votes] = await Promise.all([
+          getRoomById(roomId),
+          getStoredUserId(),
+          getNotices(roomId),
+          getVotes(roomId),
+        ]);
+        if (data) {
+          setRoom({ ...data, notices, votes });
+        }
+        setMyId(userId);
+      } catch {
+        showToast('방 정보를 불러오지 못했어요.', 'error');
+      } finally {
+        setLoading(false);
+      }
+    }
+    void load();
+  }, [roomId, showToast]);
+
+  if (loading) {
+    return (
+      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.card }}>
+        <ActivityIndicator size="large" color={colors.primary} />
+      </View>
+    );
+  }
+
+  if (!room) {
+    return (
+      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+        <Text style={{ color: colors.subtext }}>방을 찾을 수 없어요.</Text>
+      </View>
+    );
+  }
+
+  const isHost = room.members.find((m) => m.id === myId)?.role === 'host';
 
   // ── 공지 ──
-  function postNotice() {
+  async function postNotice() {
     const text = noticeInput.trim();
     if (!text) return;
-    const notice: ChatMessage = {
-      id: `n-${Date.now()}`,
-      senderId: MY_ID,
-      senderName: MY_NAME,
-      text,
-      sentAt: new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' }),
-    };
-    setRoom((prev) => ({ ...prev, notices: [...prev.notices, notice] }));
-    setNoticeInput('');
-    setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 100);
+    try {
+      const notice = await createNotice(roomId, text);
+      setRoom((prev) => prev ? { ...prev, notices: [...prev.notices, notice] } : prev);
+      setNoticeInput('');
+      setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 100);
+    } catch {
+      showToast('공지 등록에 실패했어요.', 'error');
+    }
+  }
+
+  function handleDeleteNotice(noticeId: string) {
+    Alert.alert('공지 삭제', '이 공지를 삭제할까요?', [
+      { text: '취소', style: 'cancel' },
+      {
+        text: '삭제',
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            await apiDeleteNotice(roomId, noticeId);
+            setRoom((prev) => prev ? { ...prev, notices: prev.notices.filter((n) => n.id !== noticeId) } : prev);
+          } catch {
+            showToast('공지 삭제에 실패했어요.', 'error');
+          }
+        },
+      },
+    ]);
   }
 
   // ── 투표 ──
   function castVote(voteId: string, optionId: string) {
-    setRoom((prev) => ({
-      ...prev,
-      votes: prev.votes.map((v) => {
-        if (v.id !== voteId || v.closed) return v;
-        const prevId = v.myVoteId;
-        return {
-          ...v,
-          myVoteId: optionId,
-          options: v.options.map((o) => ({
-            ...o,
-            count:
-              o.id === optionId
-                ? o.count + 1
-                : o.id === prevId
-                ? Math.max(0, o.count - 1)
-                : o.count,
-          })),
-        };
-      }),
-    }));
+    void apiCastVote(roomId, voteId, optionId)
+      .then((updated) => {
+        setRoom((prev) => prev
+          ? { ...prev, votes: prev.votes.map((v) => (v.id === voteId ? updated : v)) }
+          : prev);
+      })
+      .catch(() => showToast('투표에 실패했어요.', 'error'));
   }
 
   function closeVote(voteId: string) {
-    setRoom((prev) => ({
-      ...prev,
-      votes: prev.votes.map((v) => (v.id === voteId ? { ...v, closed: true } : v)),
-    }));
-    showToast('투표를 종료했어요.');
+    void apiCloseVote(roomId, voteId)
+      .then(() => {
+        setRoom((prev) => prev
+          ? { ...prev, votes: prev.votes.map((v) => (v.id === voteId ? { ...v, closed: true } : v)) }
+          : prev);
+        showToast('투표를 종료했어요.');
+      })
+      .catch(() => showToast('투표 종료에 실패했어요.', 'error'));
+  }
+
+  function deleteVote(voteId: string) {
+    Alert.alert('투표 삭제', '이 투표를 삭제할까요?', [
+      { text: '취소', style: 'cancel' },
+      {
+        text: '삭제',
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            await apiDeleteVote(roomId, voteId);
+            setRoom((prev) => prev ? { ...prev, votes: prev.votes.filter((v) => v.id !== voteId) } : prev);
+            showToast('투표가 삭제됐어요.');
+          } catch {
+            showToast('투표 삭제에 실패했어요.', 'error');
+          }
+        },
+      },
+    ]);
   }
 
   function addNewVote() {
@@ -106,33 +173,89 @@ export default function RoomDetailScreen({ route, navigation }: Props) {
       showToast('질문과 최소 2개의 선택지를 입력해주세요.');
       return;
     }
-    const newVote: RoomVote = {
-      id: `vote-${Date.now()}`,
-      question,
-      options: validOptions.map((label, i) => ({ id: `opt-${Date.now()}-${i}`, label, count: 0 })),
-      myVoteId: null,
-      closed: false,
-    };
-    setRoom((prev) => ({ ...prev, votes: [...prev.votes, newVote] }));
-    setShowNewVoteModal(false);
-    setNewVoteQuestion('');
-    setNewVoteOptions(['', '']);
-    showToast('투표가 생성됐어요.');
+    void createVote(roomId, question, validOptions)
+      .then((newVote: RoomVote) => {
+        setRoom((prev) => prev ? { ...prev, votes: [...prev.votes, newVote] } : prev);
+        setShowNewVoteModal(false);
+        setNewVoteQuestion('');
+        setNewVoteOptions(['', '']);
+        showToast('투표가 생성됐어요.');
+      })
+      .catch(() => showToast('투표 생성에 실패했어요.', 'error'));
   }
 
   // ── 멤버 ──
-  function kickMember(memberId: string, memberName: string) {
+  function handleKickMember(memberId: string, memberName: string) {
     Alert.alert('멤버 강퇴', `${memberName}님을 강퇴할까요?`, [
       { text: '취소', style: 'cancel' },
       {
         text: '강퇴',
         style: 'destructive',
-        onPress: () => {
-          setRoom((prev) => ({ ...prev, members: prev.members.filter((m) => m.id !== memberId) }));
-          showToast(`${memberName}님이 강퇴됐어요.`);
+        onPress: async () => {
+          try {
+            await kickMember(roomId, memberId);
+            setRoom((prev) => prev ? { ...prev, members: prev.members.filter((m) => m.id !== memberId) } : prev);
+            showToast(`${memberName}님이 강퇴됐어요.`);
+          } catch {
+            showToast('강퇴에 실패했어요.', 'error');
+          }
         },
       },
     ]);
+  }
+
+  function handleLeaveRoom() {
+    Alert.alert('방 나가기', '정말 이 방에서 나갈까요?', [
+      { text: '취소', style: 'cancel' },
+      {
+        text: '나가기',
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            await leaveRoom(roomId);
+            navigation.goBack();
+          } catch {
+            showToast('방 나가기에 실패했어요.', 'error');
+          }
+        },
+      },
+    ]);
+  }
+
+  function handleDeleteRoom() {
+    Alert.alert('방 해체', '방을 해체하면 모든 데이터가 삭제되고 복구할 수 없어요. 계속할까요?', [
+      { text: '취소', style: 'cancel' },
+      {
+        text: '해체',
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            await apiDeleteRoom(roomId);
+            navigation.goBack();
+          } catch {
+            showToast('방 해체에 실패했어요.', 'error');
+          }
+        },
+      },
+    ]);
+  }
+
+  function handleAcceptRequest(requestId: string, userName: string) {
+    void handleJoinRequest(roomId, requestId, true)
+      .then(() => {
+        setRoom((prev) => prev ? { ...prev, pendingRequests: prev.pendingRequests.filter((r) => r.id !== requestId) } : prev);
+        showToast(`${userName}님의 신청을 수락했어요.`);
+      })
+      .catch(() => showToast('처리에 실패했어요.', 'error'));
+  }
+
+  function handleRejectRequest(requestId: string, userName: string) {
+    void handleJoinRequest(roomId, requestId, false)
+      .then(() => {
+        setRoom((prev) => prev ? { ...prev, pendingRequests: prev.pendingRequests.filter((r) => r.id !== requestId) } : prev);
+        showToast(`${userName}님의 신청을 거절했어요.`);
+      })
+      .catch(() => showToast('처리에 실패했어요.', 'error'));
   }
 
   function reportMember(memberName: string) {
@@ -207,6 +330,14 @@ export default function RoomDetailScreen({ route, navigation }: Props) {
                     </View>
                     <Text style={styles.noticeAuthor}>방장 공지</Text>
                     <Text style={styles.noticeTime}>{notice.sentAt}</Text>
+                    {isHost && (
+                      <TouchableOpacity
+                        onPress={() => handleDeleteNotice(notice.id)}
+                        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                      >
+                        <Ionicons name="trash-outline" size={15} color={colors.danger} />
+                      </TouchableOpacity>
+                    )}
                   </View>
                   <Text style={styles.noticeBody}>{notice.text}</Text>
                 </View>
@@ -261,15 +392,22 @@ export default function RoomDetailScreen({ route, navigation }: Props) {
               <View key={vote.id} style={styles.voteCard}>
                 <View style={styles.voteCardHeader}>
                   <Text style={styles.voteQuestion}>{vote.question}</Text>
-                  {vote.closed ? (
-                    <View style={styles.closedPill}>
-                      <Text style={styles.closedPillText}>종료</Text>
-                    </View>
-                  ) : isHost ? (
-                    <TouchableOpacity onPress={() => closeVote(vote.id)}>
-                      <Text style={styles.closeVoteBtn}>종료</Text>
-                    </TouchableOpacity>
-                  ) : null}
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                    {vote.closed ? (
+                      <View style={styles.closedPill}>
+                        <Text style={styles.closedPillText}>종료</Text>
+                      </View>
+                    ) : isHost ? (
+                      <TouchableOpacity onPress={() => closeVote(vote.id)}>
+                        <Text style={styles.closeVoteBtn}>종료</Text>
+                      </TouchableOpacity>
+                    ) : null}
+                    {isHost && (
+                      <TouchableOpacity onPress={() => deleteVote(vote.id)}>
+                        <Ionicons name="trash-outline" size={16} color={colors.danger} />
+                      </TouchableOpacity>
+                    )}
+                  </View>
                 </View>
                 {vote.options.map((option) => {
                   const pct = total > 0 ? Math.round((option.count / total) * 100) : 0;
@@ -329,26 +467,13 @@ export default function RoomDetailScreen({ route, navigation }: Props) {
                   <View style={styles.memberActions}>
                     <TouchableOpacity
                       style={styles.rejectBtn}
-                      onPress={() => {
-                        setRoom((prev) => ({
-                          ...prev,
-                          pendingRequests: prev.pendingRequests.filter((r) => r.id !== req.id),
-                        }));
-                        showToast(`${req.userName}님의 요청을 거절했어요.`);
-                      }}
+                      onPress={() => handleRejectRequest(req.id, req.userName)}
                     >
                       <Text style={styles.rejectBtnText}>거절</Text>
                     </TouchableOpacity>
                     <TouchableOpacity
                       style={styles.approveBtn}
-                      onPress={() => {
-                        setRoom((prev) => ({
-                          ...prev,
-                          pendingRequests: prev.pendingRequests.filter((r) => r.id !== req.id),
-                          members: [...prev.members, { id: req.userId, name: req.userName, role: 'member' }],
-                        }));
-                        showToast(`${req.userName}님을 수락했어요.`);
-                      }}
+                      onPress={() => handleAcceptRequest(req.id, req.userName)}
                     >
                       <Text style={styles.approveBtnText}>수락</Text>
                     </TouchableOpacity>
@@ -361,7 +486,7 @@ export default function RoomDetailScreen({ route, navigation }: Props) {
 
           {/* 현재 멤버 */}
           {room.members.map((member) => {
-            const isMe = member.id === MY_ID;
+            const isMe = member.id === myId;
             const canKick = isHost && !isMe && member.role !== 'host';
             return (
               <View key={member.id} style={styles.memberRow}>
@@ -377,7 +502,7 @@ export default function RoomDetailScreen({ route, navigation }: Props) {
                 {!isMe && (
                   <View style={styles.memberActions}>
                     {canKick && (
-                      <TouchableOpacity style={styles.kickBtn} onPress={() => kickMember(member.id, member.name)}>
+                      <TouchableOpacity style={styles.kickBtn} onPress={() => handleKickMember(member.id, member.name)}>
                         <Text style={styles.kickBtnText}>강퇴</Text>
                       </TouchableOpacity>
                     )}
@@ -389,6 +514,21 @@ export default function RoomDetailScreen({ route, navigation }: Props) {
               </View>
             );
           })}
+        {isHost ? (
+          <TouchableOpacity
+            style={{ margin: 16, padding: 14, borderRadius: 12, backgroundColor: '#FFF2F2', alignItems: 'center' }}
+            onPress={handleDeleteRoom}
+          >
+            <Text style={{ color: '#FF3B30', fontWeight: '700', fontSize: 15 }}>방 해체하기</Text>
+          </TouchableOpacity>
+        ) : (
+          <TouchableOpacity
+            style={{ margin: 16, padding: 14, borderRadius: 12, backgroundColor: '#FFF2F2', alignItems: 'center' }}
+            onPress={handleLeaveRoom}
+          >
+            <Text style={{ color: '#FF3B30', fontWeight: '700', fontSize: 15 }}>방 나가기</Text>
+          </TouchableOpacity>
+        )}
         </ScrollView>
       )}
 

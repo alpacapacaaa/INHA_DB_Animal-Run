@@ -1,5 +1,6 @@
 import { registerRootComponent } from 'expo';
 
+import './src/lib/locationTask'; // 백그라운드 태스크는 컴포넌트 마운트 전에 등록되어야 함
 import App from './App';
 
 // registerRootComponent calls AppRegistry.registerComponent('main', () => App);

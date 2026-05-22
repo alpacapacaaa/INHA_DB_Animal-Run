@@ -39,7 +39,7 @@ public class RoomConverter {
                 .build();
     }
 
-    public static RoomResponseDto.RoomListItem toRoomListItem(Room room, int currentParticipants) {
+    public static RoomResponseDto.RoomListItem toRoomListItem(Room room, int currentParticipants, RoomRole myRole) {
         return RoomResponseDto.RoomListItem.builder()
                 .roomId(room.getRoomId())
                 .inviteCode(room.getInviteCode())
@@ -49,6 +49,7 @@ public class RoomConverter {
                 .maxParticipants(room.getMaxParticipants())
                 .currentParticipants(currentParticipants)
                 .joinType(room.getJoinType())
+                .myRole(myRole)
                 .build();
     }
 

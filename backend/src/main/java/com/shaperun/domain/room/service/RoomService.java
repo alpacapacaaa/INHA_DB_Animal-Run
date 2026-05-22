@@ -10,7 +10,11 @@ import com.shaperun.domain.room.enums.JoinType;
 import com.shaperun.domain.room.enums.RoomRole;
 import com.shaperun.domain.room.repository.JoinRequestRepository;
 import com.shaperun.domain.room.repository.RoomMemberRepository;
+import com.shaperun.domain.room.repository.RoomNoticeRepository;
 import com.shaperun.domain.room.repository.RoomRepository;
+import com.shaperun.domain.room.repository.RoomVoteRepository;
+import com.shaperun.domain.room.repository.VoteOptionRepository;
+import com.shaperun.domain.room.repository.VoteResultRepository;
 import com.shaperun.domain.user.entity.User;
 import com.shaperun.domain.user.repository.UserRepository;
 import com.shaperun.global.exception.CustomException;
@@ -35,6 +39,10 @@ public class RoomService {
     private final RoomRepository roomRepository;
     private final RoomMemberRepository roomMemberRepository;
     private final JoinRequestRepository joinRequestRepository;
+    private final RoomNoticeRepository roomNoticeRepository;
+    private final RoomVoteRepository roomVoteRepository;
+    private final VoteOptionRepository voteOptionRepository;
+    private final VoteResultRepository voteResultRepository;
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
 
@@ -44,7 +52,7 @@ public class RoomService {
         return roomMemberRepository.findByUserId(user.getUserId()).stream()
                 .map(m -> roomRepository.findById(m.getRoomId())
                         .map(room -> RoomConverter.toRoomListItem(
-                                room, (int) roomMemberRepository.countByRoomId(room.getRoomId())))
+                                room, (int) roomMemberRepository.countByRoomId(room.getRoomId()), m.getRole()))
                         .orElseThrow(() -> new CustomException(ErrorCode.ROOM_NOT_FOUND)))
                 .toList();
     }
@@ -53,7 +61,7 @@ public class RoomService {
         Page<Room> page = roomRepository.findAll(pageable);
         List<RoomResponseDto.RoomListItem> content = page.getContent().stream()
                 .map(room -> RoomConverter.toRoomListItem(
-                        room, (int) roomMemberRepository.countByRoomId(room.getRoomId())))
+                        room, (int) roomMemberRepository.countByRoomId(room.getRoomId()), null))
                 .toList();
         return RoomResponseDto.RoomListResponse.builder()
                 .pageNumber(page.getNumber())
@@ -123,7 +131,8 @@ public class RoomService {
         if (roomMemberRepository.countByRoomId(roomId) >= room.getMaxParticipants()) {
             throw new CustomException(ErrorCode.ROOM_FULL);
         }
-        if (!passwordEncoder.matches(req.getPassword(), room.getPassword())) {
+        if (room.getJoinType() == JoinType.PASSWORD
+                && !passwordEncoder.matches(req.getPassword(), room.getPassword())) {
             throw new CustomException(ErrorCode.ROOM_PASSWORD_INCORRECT);
         }
         roomMemberRepository.save(RoomConverter.toRoomMember(user.getUserId(), roomId, RoomRole.MEMBER));
@@ -183,6 +192,28 @@ public class RoomService {
             throw new CustomException(ErrorCode.ROOM_HOST_CANNOT_LEAVE);
         }
         roomMemberRepository.deleteByRoomIdAndUserId(roomId, user.getUserId());
+    }
+
+    @Transactional
+    public void deleteRoom(String email, Long roomId) {
+        roomRepository.findById(roomId)
+                .orElseThrow(() -> new CustomException(ErrorCode.ROOM_NOT_FOUND));
+        User user = userRepository.findByEmail(email)
+                .orElseThrow(() -> new CustomException(ErrorCode.USER_NOT_FOUND));
+        RoomMember hostMember = roomMemberRepository.findByRoomIdAndUserId(roomId, user.getUserId())
+                .orElseThrow(() -> new CustomException(ErrorCode.NOT_ROOM_MEMBER));
+        if (hostMember.getRole() != RoomRole.HOST) {
+            throw new CustomException(ErrorCode.NOT_ROOM_HOST);
+        }
+        roomVoteRepository.findByRoomIdOrderByCreatedAtDesc(roomId).forEach(vote -> {
+            voteResultRepository.findByVoteId(vote.getVoteId()).forEach(voteResultRepository::delete);
+            voteOptionRepository.findByVoteId(vote.getVoteId()).forEach(voteOptionRepository::delete);
+            roomVoteRepository.delete(vote);
+        });
+        roomNoticeRepository.findByRoomIdOrderByCreatedAtAsc(roomId).forEach(roomNoticeRepository::delete);
+        joinRequestRepository.findByRoomId(roomId).forEach(joinRequestRepository::delete);
+        roomMemberRepository.findByRoomId(roomId).forEach(roomMemberRepository::delete);
+        roomRepository.deleteById(roomId);
     }
 
     @Transactional

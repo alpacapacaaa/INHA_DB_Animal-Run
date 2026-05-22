@@ -43,17 +43,14 @@ export interface RunRecord {
   courseName?: string;
   startTime: string; // ISO format: "2026-05-18T07:10:00"
   averagePace: number; // 초 단위 정수 (예: 330 = 5분30초)
-  averageHeartRate?: number;
   distance: number;
-  cadence?: number;
   elapsedTime: number; // 초 단위
-  altitudeChange?: number;
   calories: number;
-  gpsData?: string; // WKT LineString (TODO: 추후 구현)
-  memo?: string;
-  // 백엔드 미지원 — 팀 협의 후 유지 여부 결정
-  fastestPace?: number; // 초 단위
-  segmentPaces?: number[]; // 각 구간 페이스, 초 단위
+  gpsData?: { latitude: number; longitude: number; timestamp?: string }[];
+  region?: string;
+  segmentPaces?: number[];
+  fastestPace?: number;
+  slowestPace?: number;
   district?: string;
 }
 
@@ -110,6 +107,7 @@ export interface Room {
   pace: number;
   scheduleDays: string;
   maxParticipants: number;
+  currentParticipants?: number;
   members: RoomMember[];
   notices: ChatMessage[];
   votes: RoomVote[];
@@ -123,10 +121,18 @@ export interface UserProfile {
   id: string;
   name: string;
   email?: string;
-  level?: RunLevel;
+  level?: RunLevel | null;
   levelTested: boolean;
-  totalDistance: number;
-  averagePace: number;
-  records: RunRecord[];
-  shoes: RunningShoe[];
+  totalDistance?: number;
+  averagePace?: number;
+  records?: RunRecord[];
+  shoes?: RunningShoe[];
+}
+
+export interface CourseReview {
+  reviewId: number;
+  userId: string;
+  gradeByUser: number;
+  content: string | null;
+  reviewedDate: string;
 }

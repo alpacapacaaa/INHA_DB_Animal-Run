@@ -1,20 +1,15 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors } from '../theme';
-import { difficultyLabel, formatDistance } from '../lib/format';
-import { mockCourses } from '../data/mockData';
+import { formatDistance } from '../lib/format';
+import { createCourse } from '../api/courses';
+import { getRecordById } from '../api/records';
 import { useToast } from '../components/Toast';
 import type { RunStackScreenProps } from '../navigation/types';
 
 type Props = RunStackScreenProps<'CreateCourse'>;
-
-const DIFFICULTY_OPTIONS: { value: number; color: string }[] = [
-  { value: 2, color: '#34C759' },
-  { value: 3, color: '#FF9500' },
-  { value: 5, color: '#FF3B30' },
-];
 
 export default function CreateCourseScreen({ route, navigation }: Props) {
   const { record } = route.params;
@@ -25,35 +20,36 @@ export default function CreateCourseScreen({ route, navigation }: Props) {
   const [shape, setShape] = useState('');
   const [description, setDescription] = useState('');
   const [caution, setCaution] = useState('');
-  const [difficulty, setDifficulty] = useState(3);
+  const [submitting, setSubmitting] = useState(false);
+  const [region, setRegion] = useState<string | undefined>(record.region ?? record.district);
+
+  useEffect(() => {
+    if (region) return;
+    getRecordById(record.id).then((r) => {
+      if (r?.region) setRegion(r.region);
+    }).catch(() => {});
+  }, [record.id, region]);
 
   const canSave = name.trim().length > 0 && shape.trim().length > 0;
 
-  const handleSave = () => {
-    mockCourses.push({
-      id: Date.now(),
-      name: name.trim(),
-      shape: shape.trim(),
-      region: '서울',
-      district: record.district ?? '미확인',
-      distance: record.distance,
-      difficulty,
-      isOfficial: false,
-      likes: 0,
-      shares: 0,
-      runCount: 1,
-      description: description.trim() || '사용자가 직접 달리고 등록한 코스예요.',
-      gradeByOfficial: 0,
-      gradeByUser: 0,
-      nearbyDistanceKm: 0,
-      minLikesForRecommend: 50,
-      cautions: caution.trim() ? [caution.trim()] : [],
-      coverColor: '#F2F2F7',
-      routeCoordinates: [],
-    });
-
-    showToast('코스가 등록됐어요!');
-    navigation.getParent()?.navigate('Course' as never);
+  const handleSave = async () => {
+    if (!canSave || submitting) return;
+    setSubmitting(true);
+    try {
+      await createCourse({
+        recordId: record.id,
+        name: name.trim(),
+        shape: shape.trim(),
+        description: description.trim() || '사용자가 직접 달리고 등록한 코스예요.',
+        caution: caution.trim() || undefined,
+      });
+      showToast('코스가 등록됐어요!');
+      navigation.getParent()?.navigate('Course' as never);
+    } catch {
+      showToast('코스 등록에 실패했어요.', 'error');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const startTime = record.startTime.split('T')[1]?.slice(0, 5) ?? '';
@@ -72,9 +68,9 @@ export default function CreateCourseScreen({ route, navigation }: Props) {
         </TouchableOpacity>
         <Text style={styles.topTitle}>코스 등록하기</Text>
         <TouchableOpacity
-          style={[styles.saveBtn, !canSave && styles.saveBtnDisabled]}
-          onPress={handleSave}
-          disabled={!canSave}
+          style={[styles.saveBtn, (!canSave || submitting) && styles.saveBtnDisabled]}
+          onPress={() => { void handleSave(); }}
+          disabled={!canSave || submitting}
           activeOpacity={0.85}
         >
           <Text style={[styles.saveBtnText, !canSave && styles.saveBtnTextDisabled]}>저장</Text>
@@ -94,7 +90,7 @@ export default function CreateCourseScreen({ route, navigation }: Props) {
           </View>
           <View style={styles.summaryDivider} />
           <View style={styles.summaryStat}>
-            <Text style={styles.summaryStatValue}>{record.district ?? '서울'}</Text>
+            <Text style={styles.summaryStatValue} numberOfLines={2}>{region ?? '-'}</Text>
             <Text style={styles.summaryStatLabel}>출발 지역</Text>
           </View>
           <View style={styles.summaryDivider} />
@@ -103,10 +99,7 @@ export default function CreateCourseScreen({ route, navigation }: Props) {
             <Text style={styles.summaryStatLabel}>출발 시간</Text>
           </View>
         </View>
-        <View style={styles.gpsNote}>
-          <Ionicons name="information-circle-outline" size={14} color={colors.subtext} />
-          <Text style={styles.gpsNoteText}>GPS 경로는 백엔드 연동 후 자동 저장돼요</Text>
-        </View>
+
       </View>
 
       {/* 코스 이름 */}
@@ -135,28 +128,6 @@ export default function CreateCourseScreen({ route, navigation }: Props) {
           maxLength={10}
         />
         <Text style={styles.fieldHint}>지도에서 봤을 때 어떤 모양인지 적어주세요</Text>
-      </View>
-
-      {/* 난이도 */}
-      <View style={styles.fieldSection}>
-        <Text style={styles.fieldLabel}>난이도</Text>
-        <View style={styles.difficultyRow}>
-          {DIFFICULTY_OPTIONS.map((opt) => (
-            <TouchableOpacity
-              key={opt.value}
-              style={[
-                styles.difficultyBtn,
-                difficulty === opt.value && { backgroundColor: opt.color, borderColor: opt.color },
-              ]}
-              onPress={() => setDifficulty(opt.value)}
-              activeOpacity={0.8}
-            >
-              <Text style={[styles.difficultyBtnText, difficulty === opt.value && styles.difficultyBtnTextActive]}>
-                {difficultyLabel(opt.value)}
-              </Text>
-            </TouchableOpacity>
-          ))}
-        </View>
       </View>
 
       {/* 한줄 소개 */}
@@ -189,9 +160,9 @@ export default function CreateCourseScreen({ route, navigation }: Props) {
 
       {/* 저장 버튼 */}
       <TouchableOpacity
-        style={[styles.primaryBtn, !canSave && styles.primaryBtnDisabled]}
-        onPress={handleSave}
-        disabled={!canSave}
+        style={[styles.primaryBtn, (!canSave || submitting) && styles.primaryBtnDisabled]}
+        onPress={() => { void handleSave(); }}
+        disabled={!canSave || submitting}
         activeOpacity={0.88}
       >
         <Ionicons name="checkmark-circle" size={20} color={canSave ? colors.card : colors.subtext} />
@@ -221,8 +192,6 @@ const styles = StyleSheet.create({
   summaryStatValue: { fontSize: 18, fontWeight: '900', color: colors.text },
   summaryStatLabel: { fontSize: 11, color: colors.subtext, fontWeight: '600' },
   summaryDivider: { width: StyleSheet.hairlineWidth, height: 30, backgroundColor: colors.line },
-  gpsNote: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  gpsNoteText: { fontSize: 12, color: colors.subtext },
 
   fieldSection: { gap: 8 },
   fieldLabel: { fontSize: 15, fontWeight: '700', color: colors.text },
@@ -231,11 +200,6 @@ const styles = StyleSheet.create({
   input: { backgroundColor: colors.mutedCard, borderRadius: 14, paddingHorizontal: 16, paddingVertical: 14, fontSize: 15, color: colors.text, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line },
   textarea: { minHeight: 96, textAlignVertical: 'top' },
   cautionInput: { backgroundColor: colors.softWarn, borderColor: '#FFDAB9' },
-
-  difficultyRow: { flexDirection: 'row', gap: 10 },
-  difficultyBtn: { flex: 1, paddingVertical: 12, borderRadius: 12, borderWidth: 1.5, borderColor: colors.line, alignItems: 'center', backgroundColor: '#fff' },
-  difficultyBtnText: { fontSize: 14, fontWeight: '700', color: colors.subtext },
-  difficultyBtnTextActive: { color: '#fff' },
 
   primaryBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: 17, backgroundColor: colors.primary, paddingVertical: 17 },
   primaryBtnDisabled: { backgroundColor: '#F0F1F3' },

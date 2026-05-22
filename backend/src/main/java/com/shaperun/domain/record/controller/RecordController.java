@@ -8,6 +8,7 @@ import com.shaperun.domain.record.dto.RecordDetailResponse;
 import com.shaperun.domain.record.dto.RecordRequest;
 import com.shaperun.domain.record.service.RecordService;
 import jakarta.validation.Valid;
+import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.http.ResponseEntity;
@@ -29,10 +30,9 @@ public class RecordController {
 
     // 1. 러닝 기록 저장 API
     @PostMapping
-    public ResponseEntity<String> insertRecord(@Valid @RequestBody RecordRequest request) {
-        recordService.insertRecord(request);
-
-        return ResponseEntity.ok("러닝 기록이 성공적으로 저장되었습니다!");
+    public ResponseEntity<Map<String, Long>> insertRecord(@Valid @RequestBody RecordRequest request) {
+        Long recordId = recordService.insertRecord(request);
+        return ResponseEntity.ok(Map.of("recordId", recordId));
     }
 
     // 2. 러닝 기록 조회 API

@@ -1,22 +1,64 @@
-import { useEffect, useRef, useState } from 'react';
-import { Alert, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Alert, AppState, StyleSheet, Text, TouchableOpacity, Vibration, View, useWindowDimensions } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Location from 'expo-location';
 import MapView, { Marker, Polyline } from 'react-native-maps';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { getCourseById } from '../data/mockData';
+import { saveRecord } from '../api/records';
 import { colors } from '../theme';
 import { difficultyLabel, formatDistance, formatPaceSeconds } from '../lib/format';
+import { GPS_BUFFER_KEY, GpsPoint, LOCATION_TASK } from '../lib/locationTask';
+import type { RunRecord } from '../types';
 import type { RunStackScreenProps } from '../navigation/types';
 
 type Props = RunStackScreenProps<'RunTracker'>;
-
 type RunState = 'ready' | 'running' | 'paused';
+
+function haversineKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
+  const R = 6371;
+  const dLat = (lat2 - lat1) * (Math.PI / 180);
+  const dLon = (lon2 - lon1) * (Math.PI / 180);
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(lat1 * (Math.PI / 180)) * Math.cos(lat2 * (Math.PI / 180)) *
+    Math.sin(dLon / 2) ** 2;
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+function interpolateElapsed(
+  log: { cumDistKm: number; elapsedSec: number }[],
+  targetKm: number,
+): number {
+  if (targetKm <= 0) return log[0]?.elapsedSec ?? 0;
+  for (let i = 1; i < log.length; i++) {
+    if (log[i].cumDistKm >= targetKm) {
+      const prev = log[i - 1];
+      const curr = log[i];
+      const t = (targetKm - prev.cumDistKm) / (curr.cumDistKm - prev.cumDistKm);
+      return prev.elapsedSec + t * (curr.elapsedSec - prev.elapsedSec);
+    }
+  }
+  return log[log.length - 1]?.elapsedSec ?? 0;
+}
+
+function calcQuarterSegmentPaces(
+  log: { cumDistKm: number; elapsedSec: number }[],
+  totalKm: number,
+): number[] {
+  if (log.length < 2 || totalKm <= 0) return [];
+  const quarter = totalKm / 4;
+  return [0, 1, 2, 3].map((i) => {
+    const startTime = interpolateElapsed(log, i * quarter);
+    const endTime = interpolateElapsed(log, (i + 1) * quarter);
+    const duration = endTime - startTime;
+    return duration > 0 ? Math.round(duration / quarter) : 0;
+  });
+}
 
 export default function RunScreen({ route, navigation }: Props) {
   const insets = useSafeAreaInsets();
-  const courseId = route.params?.courseId;
-  const course = courseId ? getCourseById(courseId) : undefined;
+  const { course } = route.params ?? {};
 
   const [runState, setRunState] = useState<RunState>('ready');
   const [elapsedTime, setElapsedTime] = useState(0);
@@ -27,43 +69,174 @@ export default function RunScreen({ route, navigation }: Props) {
 
   const defaultCoord = course?.routeCoordinates[0] ?? { latitude: 37.5273, longitude: 126.9327 };
   const [currentCoord, setCurrentCoord] = useState(defaultCoord);
+  const [trailCoords, setTrailCoords] = useState<{ latitude: number; longitude: number }[]>([]);
+  const [offRoute, setOffRoute] = useState(false);
+  const { height: screenHeight } = useWindowDimensions();
   const mapRef = useRef<MapView | null>(null);
+  const sheetHeightRef = useRef(0);
+  const offRouteRef = useRef(false);
+  const gpsTrailRef = useRef<{ latitude: number; longitude: number; timestamp: string }[]>([]);
+  const distanceRef = useRef(0);
+  const elapsedRef = useRef(0);
+  const prevCoordRef = useRef<{ latitude: number; longitude: number } | null>(null);
+  const distanceLogRef = useRef<{ cumDistKm: number; elapsedSec: number }[]>([]);
+  // sheet를 제외한 가시 영역 중앙으로 지도 이동
+  const animateToUser = useCallback((coord: { latitude: number; longitude: number }) => {
+    const LAT_DELTA = 0.014;
+    const latOffset = sheetHeightRef.current > 0
+      ? (sheetHeightRef.current / 2) * (LAT_DELTA / screenHeight)
+      : 0;
+    mapRef.current?.animateToRegion({
+      latitude: coord.latitude - latOffset,
+      longitude: coord.longitude,
+      latitudeDelta: LAT_DELTA,
+      longitudeDelta: 0.014,
+    }, 600);
+  }, [screenHeight]);
 
-  // 타이머
+  // unmount 시 백그라운드 태스크 정리
+  useEffect(() => {
+    return () => {
+      Location.stopLocationUpdatesAsync(LOCATION_TASK).catch(() => {});
+    };
+  }, []);
+
+  // 마운트 시 이미 허가된 권한이 있으면 즉시 현재 위치로 이동
+  useEffect(() => {
+    void (async () => {
+      const { status } = await Location.getForegroundPermissionsAsync();
+      if (status !== 'granted') return;
+      setHasForegroundPermission(true);
+      try {
+        const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+        const coord = { latitude: pos.coords.latitude, longitude: pos.coords.longitude };
+        setCurrentCoord(coord);
+        setGpsLabel('GPS 연결됨');
+        animateToUser(coord);
+      } catch { /* 위치 불러오기 실패 시 기본값 유지 */ }
+    })();
+  }, [animateToUser]);
+
+  // 벽시계 기반 경과 시간 (백그라운드 복귀 후에도 정확)
+  const startTimestampRef = useRef(0);
+  const pauseAccumRef = useRef(0);
+  const pauseStartRef = useRef(0);
+  const lastBgPointTsRef = useRef('');
+
+  // 타이머 (벽시계 기반 — 백그라운드 복귀 후에도 경과 시간 정확)
   useEffect(() => {
     if (runState !== 'running') return;
     const interval = setInterval(() => {
-      setElapsedTime((t) => t + 1);
-      setDistance((d) => {
-        const next = d + 0.0021;
-        return next;
-      });
-      setCurrentPace((prev) => {
-        const nextDist = distance + 0.0021;
-        if (nextDist <= 0) return prev;
-        return ((elapsedTime + 1) / 60) / nextDist;
-      });
+      const elapsed = Math.floor((Date.now() - startTimestampRef.current - pauseAccumRef.current) / 1000);
+      elapsedRef.current = elapsed;
+      setElapsedTime(elapsed);
+      const d = distanceRef.current;
+      setDistance(d);
+      if (d > 0) setCurrentPace((elapsed / 60) / d);
     }, 1000);
     return () => clearInterval(interval);
-  }, [runState, distance, elapsedTime]);
+  }, [runState]);
 
-  // 위치 추적
+  // 백그라운드에서 쌓인 GPS 포인트를 포그라운드 복귀 시 처리
+  const flushGpsBuffer = useCallback(async () => {
+    try {
+      const raw = await AsyncStorage.getItem(GPS_BUFFER_KEY);
+      if (!raw) return;
+      await AsyncStorage.removeItem(GPS_BUFFER_KEY);
+      const points = JSON.parse(raw) as GpsPoint[];
+      const lastTs = lastBgPointTsRef.current;
+      const newPoints = lastTs ? points.filter((p) => p.timestamp > lastTs) : points;
+      if (!newPoints.length) return;
+      for (const pt of newPoints) {
+        const coord = { latitude: pt.latitude, longitude: pt.longitude };
+        gpsTrailRef.current.push({ ...coord, timestamp: pt.timestamp });
+        const prev = prevCoordRef.current;
+        if (prev) {
+          const delta = haversineKm(prev.latitude, prev.longitude, coord.latitude, coord.longitude);
+          if (delta > 0.003) {
+            distanceRef.current += delta;
+            distanceLogRef.current.push({ cumDistKm: distanceRef.current, elapsedSec: elapsedRef.current });
+          }
+        }
+        prevCoordRef.current = coord;
+      }
+      lastBgPointTsRef.current = newPoints[newPoints.length - 1].timestamp;
+      setTrailCoords((prev) => [
+        ...prev,
+        ...newPoints.map((p) => ({ latitude: p.latitude, longitude: p.longitude })),
+      ]);
+      const last = newPoints[newPoints.length - 1];
+      setCurrentCoord({ latitude: last.latitude, longitude: last.longitude });
+    } catch { /* 버퍼 없으면 무시 */ }
+  }, []);
+
+  // 포그라운드 복귀 감지
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active' && runState === 'running') void flushGpsBuffer();
+    });
+    return () => sub.remove();
+  }, [runState, flushGpsBuffer]);
+
+  // 위치 추적 (포그라운드 실시간 + 백그라운드 태스크 병행)
   useEffect(() => {
     if (!hasForegroundPermission || runState !== 'running') return;
     let sub: Location.LocationSubscription | undefined;
     let alive = true;
+
+    // 백그라운드 태스크 시작 (앱 백그라운드 진입 시에도 GPS 수집)
+    Location.startLocationUpdatesAsync(LOCATION_TASK, {
+      accuracy: Location.Accuracy.High,
+      timeInterval: 3000,
+      distanceInterval: 5,
+      showsBackgroundLocationIndicator: true,
+      foregroundService: {
+        notificationTitle: '달리기 기록 중',
+        notificationBody: '백그라운드에서 GPS 경로를 기록하고 있어요.',
+        notificationColor: '#22C55E',
+      },
+    }).catch(() => { /* 백그라운드 권한 없으면 무시 */ });
+
+    // 포그라운드 실시간 구독 (맵 업데이트 / 거리 계산)
     Location.watchPositionAsync(
-      { accuracy: Location.Accuracy.Balanced, timeInterval: 2500, distanceInterval: 5 },
+      { accuracy: Location.Accuracy.High, timeInterval: 2000, distanceInterval: 3 },
       (pos) => {
         if (!alive) return;
         const coord = { latitude: pos.coords.latitude, longitude: pos.coords.longitude };
         setCurrentCoord(coord);
+        const ts = new Date().toISOString().slice(0, 19);
+        gpsTrailRef.current.push({ ...coord, timestamp: ts });
+        lastBgPointTsRef.current = ts;
+        const prev = prevCoordRef.current;
+        if (prev) {
+          const delta = haversineKm(prev.latitude, prev.longitude, coord.latitude, coord.longitude);
+          if (delta > 0.003) {
+            distanceRef.current += delta;
+            distanceLogRef.current.push({ cumDistKm: distanceRef.current, elapsedSec: elapsedRef.current });
+          }
+        }
+        prevCoordRef.current = coord;
+        setTrailCoords((prev) => [...prev, coord]);
+        if (course?.routeCoordinates.length) {
+          const minDist = course.routeCoordinates.reduce((min, c) => {
+            const d = haversineKm(coord.latitude, coord.longitude, c.latitude, c.longitude);
+            return d < min ? d : min;
+          }, Infinity);
+          const isOff = minDist > 0.06;
+          if (isOff && !offRouteRef.current) Vibration.vibrate(300);
+          offRouteRef.current = isOff;
+          setOffRoute(isOff);
+        }
         setGpsLabel('GPS 연결됨');
-        mapRef.current?.animateToRegion({ ...coord, latitudeDelta: 0.014, longitudeDelta: 0.014 }, 600);
+        animateToUser(coord);
       },
     ).then((s) => { sub = s; }).catch(() => setGpsLabel('GPS 오류'));
-    return () => { alive = false; sub?.remove(); };
-  }, [hasForegroundPermission, runState]);
+
+    return () => {
+      alive = false;
+      sub?.remove();
+    };
+  }, [hasForegroundPermission, runState, course?.routeCoordinates, animateToUser]);
 
   const formatTime = (sec: number) => {
     const h = Math.floor(sec / 3600);
@@ -76,23 +249,47 @@ export default function RunScreen({ route, navigation }: Props) {
     const { status } = await Location.requestForegroundPermissionsAsync();
     if (status !== 'granted') { setGpsLabel('권한 거부됨'); return; }
     setHasForegroundPermission(true);
+    await Location.requestBackgroundPermissionsAsync().catch(() => { /* 거부 시 포그라운드만 사용 */ });
     try {
       const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
       const coord = { latitude: pos.coords.latitude, longitude: pos.coords.longitude };
       setCurrentCoord(coord);
       setGpsLabel('GPS 연결됨');
-      mapRef.current?.animateToRegion({ ...coord, latitudeDelta: 0.014, longitudeDelta: 0.014 }, 600);
+      animateToUser(coord);
     } catch { setGpsLabel('위치 불러오기 실패'); }
   };
 
   const handleStart = async () => {
     if (!hasForegroundPermission) await requestPermission();
+    await AsyncStorage.removeItem(GPS_BUFFER_KEY).catch(() => {});
+    gpsTrailRef.current = [];
+    distanceRef.current = 0;
+    elapsedRef.current = 0;
+    prevCoordRef.current = null;
+    distanceLogRef.current = [];
+    lastBgPointTsRef.current = '';
+    startTimestampRef.current = Date.now();
+    pauseAccumRef.current = 0;
+    pauseStartRef.current = 0;
+    setTrailCoords([]);
+    setOffRoute(false);
+    offRouteRef.current = false;
+    setDistance(0);
+    setElapsedTime(0);
+    setCurrentPace(0);
     setRunState('running');
     setGpsLabel('GPS 추적 중');
   };
 
   const handleTogglePause = () => {
-    setRunState((s) => s === 'running' ? 'paused' : 'running');
+    setRunState((s) => {
+      if (s === 'running') {
+        pauseStartRef.current = Date.now();
+        return 'paused';
+      }
+      pauseAccumRef.current += Date.now() - pauseStartRef.current;
+      return 'running';
+    });
   };
 
   const handleComplete = () => {
@@ -100,26 +297,48 @@ export default function RunScreen({ route, navigation }: Props) {
       { text: '계속 달리기', style: 'cancel' },
       {
         text: '저장',
-        onPress: () => {
+        onPress: async () => {
+          await Location.stopLocationUpdatesAsync(LOCATION_TASK).catch(() => {});
+          await flushGpsBuffer();
+          const finalDist = distanceRef.current;
+          const finalElapsed = elapsedRef.current;
           const now = new Date();
           const isoStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}T${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:00`;
-          const avgPaceSec = currentPace > 0 ? Math.round(currentPace * 60) : 329;
-          navigation.replace('RunComplete', {
-            record: {
-              id: Date.now(),
-              courseId: course?.id,
-              courseName: course?.name ?? '자유 달리기',
-              startTime: isoStr,
-              distance: Number(distance.toFixed(2)),
-              elapsedTime,
-              averagePace: avgPaceSec,
-              fastestPace: Math.round(avgPaceSec * 0.92),
-              segmentPaces: [319, 333, 338, 325],
-              calories: Math.round(distance * 67),
-              district: course?.district ?? '출발지 자동 기록',
-            },
+          const avgPaceSec = finalDist > 0 ? Math.round(finalElapsed / finalDist) : 329;
+          const cal = Math.round(finalDist * 67);
+          const trail = gpsTrailRef.current;
+          if (trail.length < 2) {
+            const ts = new Date().toISOString().slice(0, 19);
+            trail.push(
+              { latitude: currentCoord.latitude, longitude: currentCoord.longitude, timestamp: isoStr },
+              { latitude: currentCoord.latitude, longitude: currentCoord.longitude, timestamp: ts },
+            );
+          }
+          const segmentPaces = calcQuarterSegmentPaces(distanceLogRef.current, finalDist);
+          const record = {
             courseId: course?.id,
-          });
+            courseName: course?.name ?? '자유 달리기',
+            startTime: isoStr,
+            distance: Number(finalDist.toFixed(2)),
+            elapsedTime: finalElapsed,
+            averagePace: avgPaceSec,
+            fastestPace: segmentPaces.length > 0 ? Math.min(...segmentPaces) : Math.round(avgPaceSec * 0.92),
+            calories: cal,
+            district: course?.district ?? '출발지 자동 기록',
+            gpsData: trail,
+            segmentPaces: segmentPaces.length > 0 ? segmentPaces : undefined,
+          };
+          let saved: RunRecord = { ...record, id: Date.now() };
+          try {
+            saved = await saveRecord(record);
+          } catch (e: unknown) {
+            const msg = (e as { response?: { data?: { message?: string } }; message?: string })?.response?.data?.message
+              ?? (e as { message?: string })?.message
+              ?? '저장 실패';
+            console.error('[saveRecord 실패]', msg, e);
+            Alert.alert('저장 실패', msg);
+          }
+          navigation.replace('RunComplete', { record: saved, course });
         },
       },
     ]);
@@ -127,6 +346,9 @@ export default function RunScreen({ route, navigation }: Props) {
 
   const calories = Math.round(distance * 67);
   const courseProgress = course ? Math.min(distance / course.distance, 1) : 0;
+  const distToStart = hasForegroundPermission && course?.routeCoordinates.length
+    ? haversineKm(currentCoord.latitude, currentCoord.longitude, course.routeCoordinates[0].latitude, course.routeCoordinates[0].longitude)
+    : null;
 
   return (
     <View style={styles.container}>
@@ -142,7 +364,7 @@ export default function RunScreen({ route, navigation }: Props) {
           <>
             <Polyline
               coordinates={course.routeCoordinates}
-              strokeColor={course.isOfficial ? '#007AFF' : colors.accent}
+              strokeColor={course.isOfficial ? 'rgba(0,122,255,0.45)' : 'rgba(52,211,153,0.4)'}
               strokeWidth={5}
               lineCap="round"
               lineJoin="round"
@@ -150,6 +372,15 @@ export default function RunScreen({ route, navigation }: Props) {
             <Marker coordinate={course.routeCoordinates[0]} pinColor={colors.accent} />
           </>
         ) : null}
+        {trailCoords.length > 1 && (
+          <Polyline
+            coordinates={trailCoords}
+            strokeColor={colors.accent}
+            strokeWidth={4}
+            lineCap="round"
+            lineJoin="round"
+          />
+        )}
       </MapView>
 
       {/* 상단 바 */}
@@ -181,8 +412,19 @@ export default function RunScreen({ route, navigation }: Props) {
         </View>
       )}
 
+      {/* 경로 이탈 경고 */}
+      {offRoute && runState === 'running' && course && (
+        <View style={[styles.offRouteBadge, { top: insets.top + 112 }]}>
+          <Ionicons name="warning-outline" size={14} color="#FF9500" />
+          <Text style={styles.offRouteBadgeText}>경로에서 벗어났어요</Text>
+        </View>
+      )}
+
       {/* 하단 시트 */}
-      <View style={[styles.sheet, { paddingBottom: insets.bottom + 24 }]}>
+      <View
+        style={[styles.sheet, { paddingBottom: insets.bottom + 12 }]}
+        onLayout={(e) => { sheetHeightRef.current = e.nativeEvent.layout.height; }}
+      >
         <View style={styles.handle} />
 
         {runState === 'ready' ? (
@@ -211,6 +453,18 @@ export default function RunScreen({ route, navigation }: Props) {
                   <Text style={styles.freeRunTitle}>자유 달리기</Text>
                   <Text style={styles.freeRunSub}>GPS로 경로를 자동 기록해요</Text>
                 </View>
+              </View>
+            )}
+
+            {distToStart !== null && (
+              <View style={styles.distToStartRow}>
+                <Ionicons name="walk-outline" size={14} color={colors.accentDeep} />
+                <Text style={styles.distToStartText}>
+                  시작점까지{' '}
+                  <Text style={styles.distToStartValue}>
+                    {distToStart < 1 ? `${Math.round(distToStart * 1000)}m` : `${distToStart.toFixed(1)}km`}
+                  </Text>
+                </Text>
               </View>
             )}
 
@@ -313,14 +567,16 @@ const styles = StyleSheet.create({
   gpsBadge: { position: 'absolute', left: 16, zIndex: 10, flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.92)', paddingHorizontal: 12, paddingVertical: 8 },
   gpsDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.accent },
   gpsBadgeText: { fontSize: 12, fontWeight: '700', color: colors.text },
+  offRouteBadge: { position: 'absolute', left: 16, zIndex: 10, flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: 999, backgroundColor: 'rgba(255,249,235,0.96)', borderWidth: 1, borderColor: '#FFCC00', paddingHorizontal: 12, paddingVertical: 8 },
+  offRouteBadgeText: { fontSize: 12, fontWeight: '700', color: '#CC8800' },
 
   // 시트
-  sheet: { position: 'absolute', bottom: 0, left: 0, right: 0, backgroundColor: '#fff', borderTopLeftRadius: 28, borderTopRightRadius: 28, paddingHorizontal: 22, paddingTop: 10 },
-  handle: { width: 40, height: 5, borderRadius: 999, backgroundColor: colors.line, alignSelf: 'center', marginBottom: 18 },
+  sheet: { position: 'absolute', bottom: 0, left: 0, right: 0, backgroundColor: '#fff', borderTopLeftRadius: 28, borderTopRightRadius: 28, paddingHorizontal: 22, paddingTop: 6 },
+  handle: { width: 40, height: 5, borderRadius: 999, backgroundColor: colors.line, alignSelf: 'center', marginBottom: 10 },
 
   // 시작 전
-  eyebrow: { fontSize: 13, fontWeight: '800', color: colors.subtext, marginBottom: 14, letterSpacing: 0.3 },
-  courseCard: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: colors.mutedCard, borderRadius: 16, padding: 14, marginBottom: 12 },
+  eyebrow: { fontSize: 13, fontWeight: '800', color: colors.subtext, marginBottom: 8, letterSpacing: 0.3 },
+  courseCard: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: colors.mutedCard, borderRadius: 16, padding: 14, marginBottom: 8 },
   courseCardBody: { flex: 1, gap: 4 },
   courseCardName: { fontSize: 16, fontWeight: '800', color: colors.text },
   courseCardMeta: { fontSize: 13, color: colors.subtext, fontWeight: '500' },
@@ -330,13 +586,16 @@ const styles = StyleSheet.create({
   courseTypePillText: { fontSize: 12, fontWeight: '700' },
   officialPillText: { color: '#1D4ED8' },
   userPillText: { color: '#6B7280' },
-  freeRunCard: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: colors.mutedCard, borderRadius: 16, padding: 14, marginBottom: 12 },
+  freeRunCard: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: colors.mutedCard, borderRadius: 16, padding: 14, marginBottom: 8 },
   freeRunTitle: { fontSize: 15, fontWeight: '700', color: colors.text },
   freeRunSub: { fontSize: 12, color: colors.subtext, marginTop: 2 },
+  distToStartRow: { flexDirection: 'row', alignItems: 'center', gap: 7, backgroundColor: '#E8F7ED', borderRadius: 12, paddingHorizontal: 14, paddingVertical: 11, marginBottom: 10 },
+  distToStartText: { fontSize: 13, fontWeight: '600', color: colors.accentDeep },
+  distToStartValue: { fontWeight: '900' },
   permissionBtn: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#E8F5EC', borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12, marginBottom: 12 },
   permissionBtnText: { fontSize: 14, fontWeight: '700', color: colors.accentDeep },
-  startBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: 17, backgroundColor: colors.primary, paddingVertical: 17 },
-  startBtnText: { fontSize: 16, fontWeight: '900', color: colors.card },
+  startBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: 17, backgroundColor: colors.primary, paddingVertical: 13 },
+  startBtnText: { fontSize: 14, fontWeight: '900', color: colors.card },
 
   // 달리는 중
   runHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 },
@@ -345,11 +604,11 @@ const styles = StyleSheet.create({
   statusDotPaused: { backgroundColor: '#FF9500' },
   runStatusText: { fontSize: 13, fontWeight: '800', color: colors.subtext },
   gpsStatus: { fontSize: 12, fontWeight: '600', color: colors.accentDeep },
-  bigDistance: { fontSize: 68, fontWeight: '900', letterSpacing: -3, color: colors.text, lineHeight: 74 },
-  bigDistanceUnit: { fontSize: 14, fontWeight: '600', color: colors.subtext, marginBottom: 14 },
-  metricsRow: { flexDirection: 'row', alignItems: 'center', borderTopWidth: StyleSheet.hairlineWidth, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.line, paddingVertical: 14, marginBottom: 14 },
-  metric: { flex: 1, alignItems: 'center', gap: 4 },
-  metricValue: { fontSize: 20, fontWeight: '900', color: colors.text },
+  bigDistance: { fontSize: 46, fontWeight: '900', letterSpacing: -3, color: colors.text, lineHeight: 52 },
+  bigDistanceUnit: { fontSize: 12, fontWeight: '600', color: colors.subtext, marginBottom: 8 },
+  metricsRow: { flexDirection: 'row', alignItems: 'center', borderTopWidth: StyleSheet.hairlineWidth, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.line, paddingVertical: 9, marginBottom: 9 },
+  metric: { flex: 1, alignItems: 'center', gap: 3 },
+  metricValue: { fontSize: 17, fontWeight: '900', color: colors.text },
   metricLabel: { fontSize: 11, fontWeight: '600', color: colors.subtext },
   metricDivider: { width: StyleSheet.hairlineWidth, height: 32, backgroundColor: colors.line },
   progressSection: { gap: 8, marginBottom: 16 },
@@ -359,10 +618,10 @@ const styles = StyleSheet.create({
   progressTrack: { height: 6, borderRadius: 999, backgroundColor: colors.mutedCard, overflow: 'hidden' },
   progressFill: { height: 6, borderRadius: 999, backgroundColor: colors.accent },
   actionRow: { flexDirection: 'row', gap: 10 },
-  pauseBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, borderRadius: 17, backgroundColor: '#F0F1F3', paddingVertical: 16 },
+  pauseBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, borderRadius: 17, backgroundColor: '#F0F1F3', paddingVertical: 11 },
   resumeBtn: { backgroundColor: colors.accent },
-  pauseBtnText: { fontSize: 15, fontWeight: '900', color: colors.text },
+  pauseBtnText: { fontSize: 13, fontWeight: '900', color: colors.text },
   resumeBtnText: { color: colors.primary },
-  completeBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, borderRadius: 17, backgroundColor: colors.primary, paddingVertical: 16 },
-  completeBtnText: { fontSize: 15, fontWeight: '900', color: colors.card },
+  completeBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, borderRadius: 17, backgroundColor: colors.primary, paddingVertical: 11 },
+  completeBtnText: { fontSize: 13, fontWeight: '900', color: colors.card },
 });

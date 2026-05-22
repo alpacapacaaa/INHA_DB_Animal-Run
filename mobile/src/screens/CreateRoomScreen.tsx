@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   KeyboardAvoidingView,
   Modal,
@@ -13,8 +13,9 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { mockCourses } from '../data/mockData';
-import type { Room } from '../types';
+import { fetchCourses } from '../api/courses';
+import { createRoom } from '../api/rooms';
+import type { Course } from '../types';
 import { colors } from '../theme';
 import { useToast } from '../components/Toast';
 import type { RecruitStackScreenProps } from '../navigation/types';
@@ -22,15 +23,13 @@ import type { RecruitStackScreenProps } from '../navigation/types';
 type Props = RecruitStackScreenProps<'CreateRoom'>;
 type JoinType = 'password' | 'approval';
 
-const MY_ID = 'user1';
-const MY_NAME = '백선웅';
-
 const WEEKDAYS = ['월', '화', '수', '목', '금', '토', '일'];
 
 export default function CreateRoomScreen({ navigation }: Props) {
   const insets = useSafeAreaInsets();
   const { showToast } = useToast();
 
+  const [courses, setCourses] = useState<Course[]>([]);
   const [title, setTitle] = useState('');
   const [selectedCourseId, setSelectedCourseId] = useState<number | null>(null);
   const [paceMin, setPaceMin] = useState('5');
@@ -41,11 +40,20 @@ export default function CreateRoomScreen({ navigation }: Props) {
   const [joinType, setJoinType] = useState<JoinType>('password');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
 
   const [courseModal, setCourseModal] = useState(false);
   const [courseSearch, setCourseSearch] = useState('');
 
-  const selectedCourse = mockCourses.find((c) => c.id === selectedCourseId);
+  const loadCourses = useCallback(async () => {
+    try {
+      setCourses(await fetchCourses({ size: 100 }));
+    } catch { /* non-blocking */ }
+  }, []);
+
+  useEffect(() => { void loadCourses(); }, [loadCourses]);
+
+  const selectedCourse = courses.find((c) => c.id === selectedCourseId);
 
   function toggleDay(day: string) {
     setSelectedDays((prev) =>
@@ -73,44 +81,32 @@ export default function CreateRoomScreen({ navigation }: Props) {
     return null;
   }
 
-  function handleCreate() {
+  async function handleCreate() {
     const err = validate();
     if (err) { showToast(err); return; }
+    if (submitting) return;
+    setSubmitting(true);
 
-    const paceNum = parseInt(paceMin) + parseInt(paceSec) / 60;
+    const paceNum = Math.round((parseInt(paceMin) * 60) + parseInt(paceSec));
     const scheduleLabel = `${selectedDays.join('·')}요일 ${meetTime}`;
 
-    const newRoom: Room = {
-      id: `room-${Date.now()}`,
-      inviteCode: Math.random().toString(36).slice(2, 6).toUpperCase(),
-      title: title.trim(),
-      courseId: selectedCourseId ?? undefined,
-      courseName: selectedCourse?.name,
-      pace: paceNum,
-      scheduleDays: scheduleLabel,
-      maxParticipants: parseInt(maxParticipants) || 6,
-      joinType,
-      password: joinType === 'password' ? password.trim() : undefined,
-      pendingRequests: [],
-      createdAt: new Date().toISOString().slice(0, 10),
-      members: [{ id: MY_ID, name: MY_NAME, role: 'host' }],
-      notices: [
-        {
-          id: `n-${Date.now()}`,
-          senderId: 'system',
-          senderName: '',
-          text: '방이 개설됐어요.',
-          sentAt: new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' }),
-          isSystem: true,
-        },
-      ],
-      votes: [],
-    };
-
-    // In a real app, push to server. Here just go back with the new room passed via navigation or global state.
-    void newRoom;
-    showToast('방이 생성됐어요!');
-    navigation.goBack();
+    try {
+      await createRoom({
+        title: title.trim(),
+        courseId: selectedCourseId ?? undefined,
+        pace: paceNum,
+        scheduleDays: scheduleLabel,
+        maxParticipants: parseInt(maxParticipants) || 6,
+        joinType,
+        password: joinType === 'password' ? password.trim() : undefined,
+      });
+      showToast('방이 생성됐어요!');
+      navigation.goBack();
+    } catch {
+      showToast('방 생성에 실패했어요.', 'error');
+    } finally {
+      setSubmitting(false);
+    }
   }
 
   return (
@@ -345,7 +341,7 @@ export default function CreateRoomScreen({ navigation }: Props) {
 
             {/* 코스 목록 */}
             <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
-              {mockCourses
+              {courses
                 .filter((c) => {
                   const q = courseSearch.toLowerCase();
                   return q === '' || c.name.toLowerCase().includes(q) || c.district.toLowerCase().includes(q) || c.region.toLowerCase().includes(q);

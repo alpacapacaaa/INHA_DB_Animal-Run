@@ -84,6 +84,13 @@ public class RoomController {
         return ResponseEntity.ok(ApiResponse.success("처리가 완료되었습니다."));
     }
 
+    @DeleteMapping("/{roomId}")
+    public ResponseEntity<ApiResponse<Void>> deleteRoom(@PathVariable Long roomId) {
+        String email = SecurityContextHolder.getContext().getAuthentication().getName();
+        roomService.deleteRoom(email, roomId);
+        return ResponseEntity.ok(ApiResponse.success("방이 삭제되었습니다."));
+    }
+
     @DeleteMapping("/{roomId}/leave")
     public ResponseEntity<ApiResponse<Void>> leaveRoom(@PathVariable Long roomId) {
         String email = SecurityContextHolder.getContext().getAuthentication().getName();

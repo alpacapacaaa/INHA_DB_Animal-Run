@@ -1,7 +1,7 @@
 import axios from 'axios';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-export const BASE_URL = 'https://api.shaperun.kr/v1';
+export const BASE_URL = 'http://3.34.90.202:8080';
 
 const client = axios.create({
   baseURL: BASE_URL,

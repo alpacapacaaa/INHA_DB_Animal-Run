@@ -10,6 +10,8 @@ public interface RoomMemberRepository extends JpaRepository<RoomMember, Long> {
 
     List<RoomMember> findByRoomId(Long roomId);
 
+    List<RoomMember> findByUserId(Long userId);
+
     Optional<RoomMember> findByRoomIdAndUserId(Long roomId, Long userId);
 
     boolean existsByRoomIdAndUserId(Long roomId, Long userId);
@@ -17,8 +19,6 @@ public interface RoomMemberRepository extends JpaRepository<RoomMember, Long> {
     long countByRoomId(Long roomId);
 
     void deleteByRoomIdAndUserId(Long roomId, Long userId);
-
-    List<RoomMember> findByUserId(Long userId);
 
     Optional<RoomMember> findByRoomIdAndRole(Long roomId, RoomRole role);
 }

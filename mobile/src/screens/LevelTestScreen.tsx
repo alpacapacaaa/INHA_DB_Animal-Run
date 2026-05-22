@@ -4,7 +4,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors } from '../theme';
 import { useToast } from '../components/Toast';
-import { mockUserProfile } from '../data/mockData';
+import { updateLevel } from '../api/auth';
+import type { RunLevel } from '../types';
 import type { MyPageStackScreenProps } from '../navigation/types';
 
 type Props = MyPageStackScreenProps<'LevelTest'>;
@@ -16,6 +17,7 @@ interface LevelResult {
   color: string;
   vo2max: number;
   distance: number;
+  runLevel: RunLevel;
 }
 
 const TIPS = [
@@ -28,10 +30,10 @@ const TIPS = [
 function cooperLevel(km: number): LevelResult {
   const vo2max = Math.round(22.351 * km - 11.288);
   const distance = km;
-  if (km < 1.6) return { label: '입문 러너', description: '아직 기초 체력을 키우는 단계예요. 꾸준한 달리기로 실력을 쌓아가세요!', color: '#34C759', vo2max, distance };
-  if (km < 2.0) return { label: '아마추어',  description: '기본기가 잡히기 시작했어요. 조금 더 페이스를 올려볼 준비가 됐어요!', color: '#007AFF', vo2max, distance };
-  if (km < 2.6) return { label: '중급 러너', description: '탄탄한 유산소 능력을 갖춘 러너예요. 레이스 도전을 추천해요!', color: '#FF9500', vo2max, distance };
-  return { label: '고급 러너', description: '최상위 수준의 체력이에요. 대회 입상도 노려볼 수 있는 실력이에요!', color: '#FF3B30', vo2max, distance };
+  if (km < 1.6) return { label: '입문 러너', description: '아직 기초 체력을 키우는 단계예요. 꾸준한 달리기로 실력을 쌓아가세요!', color: '#34C759', vo2max, distance, runLevel: 'BEGINNER' };
+  if (km < 2.0) return { label: '아마추어',  description: '기본기가 잡히기 시작했어요. 조금 더 페이스를 올려볼 준비가 됐어요!', color: '#007AFF', vo2max, distance, runLevel: 'BEGINNER' };
+  if (km < 2.6) return { label: '중급 러너', description: '탄탄한 유산소 능력을 갖춘 러너예요. 레이스 도전을 추천해요!', color: '#FF9500', vo2max, distance, runLevel: 'INTERMEDIATE' };
+  return { label: '고급 러너', description: '최상위 수준의 체력이에요. 대회 입상도 노려볼 수 있는 실력이에요!', color: '#FF3B30', vo2max, distance, runLevel: 'ADVANCED' };
 }
 
 export default function LevelTestScreen({ navigation }: Props) {
@@ -51,10 +53,15 @@ export default function LevelTestScreen({ navigation }: Props) {
     setStep('result');
   }
 
-  function handleSave() {
-    mockUserProfile.levelTested = true;
-    showToast('테스트 결과가 저장됐어요!');
-    navigation.goBack();
+  async function handleSave() {
+    if (!result) return;
+    try {
+      await updateLevel(result.runLevel);
+      showToast('테스트 결과가 저장됐어요!');
+      navigation.goBack();
+    } catch {
+      showToast('저장에 실패했어요.', 'error');
+    }
   }
 
   function handleReset() {
@@ -197,7 +204,7 @@ export default function LevelTestScreen({ navigation }: Props) {
         </View>
 
         <View style={styles.resultActions}>
-          <TouchableOpacity style={styles.primaryBtn} onPress={handleSave}>
+          <TouchableOpacity style={styles.primaryBtn} onPress={() => { void handleSave(); }}>
             <Text style={styles.primaryBtnText}>저장하기</Text>
           </TouchableOpacity>
           <TouchableOpacity style={styles.secondaryBtn} onPress={handleReset}>

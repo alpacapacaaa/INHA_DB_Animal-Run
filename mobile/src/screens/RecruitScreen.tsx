@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
+  ActivityIndicator,
   Modal,
   Pressable,
   ScrollView,
@@ -12,16 +13,15 @@ import {
 import * as Clipboard from 'expo-clipboard';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { mockRooms } from '../data/mockData';
-import type { JoinRequest, Room } from '../types';
+import { getMyRooms, joinByInviteCode } from '../api/rooms';
+import { getStoredUserId } from '../api/auth';
+import type { Room } from '../types';
 import { colors } from '../theme';
 import { useToast } from '../components/Toast';
 import type { RecruitStackScreenProps } from '../navigation/types';
 
 type Props = RecruitStackScreenProps<'RecruitHome'>;
 
-const MY_ID = 'user1';
-const MY_NAME = '백선웅';
 
 function formatPace(pace: number): string {
   if (!pace || pace <= 0) return '--';
@@ -74,8 +74,8 @@ function InviteCodeChip({ code }: { code: string }) {
   );
 }
 
-function RoomCard({ room, onPress }: { room: Room; onPress: () => void }) {
-  const isHost = room.members.find((m) => m.id === MY_ID)?.role === 'host';
+function RoomCard({ room, onPress, myId }: { room: Room; onPress: () => void; myId: string }) {
+  const isHost = room.members.find((m) => m.id === myId)?.role === 'host';
   const hostMember = room.members.find((m) => m.role === 'host');
   const hasPending = isHost && room.pendingRequests.length > 0;
 
@@ -93,7 +93,7 @@ function RoomCard({ room, onPress }: { room: Room; onPress: () => void }) {
             <Text style={styles.cardTitle} numberOfLines={1}>{room.title}</Text>
           </View>
           <Text style={styles.hostName}>
-            {hostMember?.name} · {room.scheduleDays}
+            {hostMember?.name || (isHost ? '나' : '')} · {room.scheduleDays}
           </Text>
         </View>
         <View style={styles.joinTypeBadge}>
@@ -124,8 +124,8 @@ function RoomCard({ room, onPress }: { room: Room; onPress: () => void }) {
 
       <View style={styles.cardBottom}>
         <View style={styles.memberInfo}>
-          <MemberDots count={room.members.length} max={room.maxParticipants} />
-          <Text style={styles.memberCount}>{room.members.length}/{room.maxParticipants}명</Text>
+          <MemberDots count={room.currentParticipants ?? room.members.length} max={room.maxParticipants} />
+          <Text style={styles.memberCount}>{room.currentParticipants ?? room.members.length}/{room.maxParticipants}명</Text>
         </View>
         {hasPending && (
           <View style={styles.pendingBadge}>
@@ -151,71 +151,52 @@ export default function RecruitScreen({ navigation }: Props) {
   const insets = useSafeAreaInsets();
   const { showToast } = useToast();
 
-  const [rooms, setRooms] = useState<Room[]>(() => JSON.parse(JSON.stringify(mockRooms)));
+  const [myRooms, setMyRooms] = useState<Room[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [myId, setMyId] = useState('');
+
+  const loadRooms = useCallback(async () => {
+    try {
+      setLoading(true);
+      const [myData, userId] = await Promise.all([getMyRooms(), getStoredUserId()]);
+      setMyRooms(myData);
+      setMyId(userId);
+    } catch {
+      showToast('방 목록을 불러오지 못했어요.', 'error');
+    } finally {
+      setLoading(false);
+    }
+  }, [showToast]);
+
+  useEffect(() => { void loadRooms(); }, [loadRooms]);
 
   // 방 참가 모달
   const [joinModal, setJoinModal] = useState(false);
   const [joinCode, setJoinCode] = useState('');
-  const [joinPw, setJoinPw] = useState('');
-  const [joinStep, setJoinStep] = useState<'code' | 'password' | 'pending'>('code');
-  const [foundRoom, setFoundRoom] = useState<Room | null>(null);
 
   function resetJoinModal() {
     setJoinModal(false);
     setJoinCode('');
-    setJoinPw('');
-    setJoinStep('code');
-    setFoundRoom(null);
   }
 
   function handleCodeSubmit() {
     const code = joinCode.trim().toUpperCase();
-    const room = rooms.find((r) => r.inviteCode === code);
-    if (!room) {
-      showToast('초대 코드를 찾을 수 없어요.', 'error');
-      return;
-    }
-    if (room.members.some((m) => m.id === MY_ID)) {
-      showToast('이미 참가 중인 방이에요.');
-      resetJoinModal();
-      return;
-    }
-    setFoundRoom(room);
-    if (room.joinType === 'password') {
-      setJoinStep('password');
-    } else {
-      // approval: send request
-      const req: JoinRequest = {
-        id: `req-${Date.now()}`,
-        userId: MY_ID,
-        userName: MY_NAME,
-        requestedAt: new Date().toISOString().slice(0, 10),
-      };
-      setRooms((prev) =>
-        prev.map((r) => r.id === room.id ? { ...r, pendingRequests: [...r.pendingRequests, req] } : r),
-      );
-      setJoinStep('pending');
-    }
+    void joinByInviteCode(code)
+      .then(() => {
+        showToast('참가했어요!');
+        resetJoinModal();
+        void loadRooms();
+      })
+      .catch(() => showToast('초대 코드가 올바르지 않거나 이미 참가 중인 방이에요.', 'error'));
   }
 
-  function handlePasswordSubmit() {
-    if (!foundRoom) return;
-    if (joinPw !== foundRoom.password) {
-      showToast('비밀번호가 틀렸어요.', 'error');
-      return;
-    }
-    setRooms((prev) =>
-      prev.map((r) =>
-        r.id === foundRoom.id
-          ? { ...r, members: [...r.members, { id: MY_ID, name: MY_NAME, role: 'member' }] }
-          : r,
-      ),
+  if (loading) {
+    return (
+      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.card }}>
+        <ActivityIndicator size="large" color={colors.primary} />
+      </View>
     );
-    showToast('참가했어요!');
-    resetJoinModal();
   }
-
-  const myRooms = rooms.filter((r) => r.members.some((m) => m.id === MY_ID));
 
   return (
     <View style={{ flex: 1, backgroundColor: '#fff' }}>
@@ -267,6 +248,7 @@ export default function RecruitScreen({ navigation }: Props) {
                 key={room.id}
                 room={room}
                 onPress={() => navigation.navigate('RoomDetail', { roomId: room.id })}
+                myId={myId}
               />
             ))}
           </View>
@@ -281,61 +263,21 @@ export default function RecruitScreen({ navigation }: Props) {
         <View style={[styles.sheet, { paddingBottom: insets.bottom + 32 }]}>
           <View style={styles.sheetHandle} />
 
-          {joinStep === 'code' && (
-            <>
-              <Text style={styles.sheetTitle}>방 참가하기</Text>
-              <Text style={styles.sheetDesc}>방장에게 받은 초대 코드를 입력하세요.</Text>
-              <TextInput
-                style={styles.sheetInput}
-                placeholder="초대 코드 (예: FIRE)"
-                placeholderTextColor="#C7C7CC"
-                value={joinCode}
-                onChangeText={setJoinCode}
-                autoCapitalize="characters"
-                returnKeyType="next"
-                onSubmitEditing={handleCodeSubmit}
-              />
-              <TouchableOpacity style={styles.sheetPrimaryBtn} onPress={handleCodeSubmit}>
-                <Text style={styles.sheetPrimaryBtnText}>다음</Text>
-              </TouchableOpacity>
-            </>
-          )}
-
-          {joinStep === 'password' && foundRoom && (
-            <>
-              <Text style={styles.sheetTitle}>비밀번호 입력</Text>
-              <Text style={styles.sheetDesc}>{foundRoom.title}</Text>
-              <TextInput
-                style={styles.sheetInput}
-                placeholder="비밀번호"
-                placeholderTextColor="#C7C7CC"
-                value={joinPw}
-                onChangeText={setJoinPw}
-                secureTextEntry
-                autoFocus
-                returnKeyType="done"
-                onSubmitEditing={handlePasswordSubmit}
-              />
-              <TouchableOpacity style={styles.sheetPrimaryBtn} onPress={handlePasswordSubmit}>
-                <Text style={styles.sheetPrimaryBtnText}>입장</Text>
-              </TouchableOpacity>
-            </>
-          )}
-
-          {joinStep === 'pending' && foundRoom && (
-            <>
-              <View style={styles.pendingResult}>
-                <Ionicons name="hourglass-outline" size={44} color={colors.subtext} />
-                <Text style={styles.sheetTitle}>{foundRoom.title}</Text>
-                <Text style={styles.sheetDesc}>
-                  방장에게 참가 신청을 보냈어요.{'\n'}수락되면 방에 입장할 수 있어요.
-                </Text>
-              </View>
-              <TouchableOpacity style={styles.sheetPrimaryBtn} onPress={resetJoinModal}>
-                <Text style={styles.sheetPrimaryBtnText}>확인</Text>
-              </TouchableOpacity>
-            </>
-          )}
+          <Text style={styles.sheetTitle}>방 참가하기</Text>
+          <Text style={styles.sheetDesc}>방장에게 받은 초대 코드를 입력하세요.</Text>
+          <TextInput
+            style={styles.sheetInput}
+            placeholder="초대 코드 (예: FIRE)"
+            placeholderTextColor="#C7C7CC"
+            value={joinCode}
+            onChangeText={setJoinCode}
+            autoCapitalize="characters"
+            returnKeyType="done"
+            onSubmitEditing={handleCodeSubmit}
+          />
+          <TouchableOpacity style={styles.sheetPrimaryBtn} onPress={handleCodeSubmit}>
+            <Text style={styles.sheetPrimaryBtnText}>입장하기</Text>
+          </TouchableOpacity>
         </View>
       </Modal>
     </View>
@@ -447,5 +389,4 @@ const styles = StyleSheet.create({
     paddingVertical: 16, alignItems: 'center',
   },
   sheetPrimaryBtnText: { fontSize: 16, fontWeight: '800', color: '#fff' },
-  pendingResult: { alignItems: 'center', gap: 10, paddingVertical: 20 },
 });

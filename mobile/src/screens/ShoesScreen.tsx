@@ -1,8 +1,8 @@
-import { useState } from 'react';
-import { Alert, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { useCallback, useEffect, useState } from 'react';
+import { ActivityIndicator, Alert, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { mockShoes, getShoeAccent } from '../data/mockData';
+import { getShoes, addShoe, deleteShoe } from '../api/shoes';
 import { colors } from '../theme';
 import { formatDistance } from '../lib/format';
 import EmptyState from '../components/EmptyState';
@@ -10,34 +10,57 @@ import { useToast } from '../components/Toast';
 import type { RunningShoe } from '../types';
 import type { MyPageStackScreenProps } from '../navigation/types';
 
+const SHOE_ACCENTS = ['#2563EB', '#FB7185', '#059669', '#F59E0B', '#8B5CF6'];
+function getShoeAccent(index: number) { return SHOE_ACCENTS[index % SHOE_ACCENTS.length]; }
+
 type Props = MyPageStackScreenProps<'Shoes'>;
 
 export default function ShoesScreen({ navigation }: Props) {
   const { showToast } = useToast();
   const insets = useSafeAreaInsets();
-  const [shoes, setShoes] = useState<RunningShoe[]>([...mockShoes]);
+  const [shoes, setShoes] = useState<RunningShoe[]>([]);
+  const [loading, setLoading] = useState(true);
   const [addModalVisible, setAddModalVisible] = useState(false);
   const [shoeName, setShoeName] = useState('');
   const [brand, setBrand] = useState('');
   const [goalDistance, setGoalDistance] = useState('600');
+  const [submitting, setSubmitting] = useState(false);
+
+  const loadShoes = useCallback(async () => {
+    try {
+      setLoading(true);
+      setShoes(await getShoes());
+    } catch {
+      showToast('신발 목록을 불러오지 못했어요.', 'error');
+    } finally {
+      setLoading(false);
+    }
+  }, [showToast]);
+
+  useEffect(() => { void loadShoes(); }, [loadShoes]);
 
   const canAdd = shoeName.trim().length > 0 && brand.trim().length > 0 && Number(goalDistance) > 0;
 
-  const handleAdd = () => {
-    const newShoe: RunningShoe = {
-      id: Date.now(),
-      shoeName: shoeName.trim(),
-      brand: brand.trim(),
-      totalDistance: 0,
-      goalDistance: Number(goalDistance) || 600,
-    };
-    mockShoes.push(newShoe);
-    setShoes([...mockShoes]);
-    setShoeName('');
-    setBrand('');
-    setGoalDistance('600');
-    setAddModalVisible(false);
-    showToast('신발이 추가됐어요!');
+  const handleAdd = async () => {
+    if (!canAdd || submitting) return;
+    setSubmitting(true);
+    try {
+      await addShoe({
+        shoeName: shoeName.trim(),
+        brand: brand.trim(),
+        goalDistance: Number(goalDistance) || 600,
+      });
+      setShoeName('');
+      setBrand('');
+      setGoalDistance('600');
+      setAddModalVisible(false);
+      showToast('신발이 추가됐어요!');
+      void loadShoes();
+    } catch {
+      showToast('신발 추가에 실패했어요.', 'error');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const handleDelete = (shoe: RunningShoe) => {
@@ -46,15 +69,26 @@ export default function ShoesScreen({ navigation }: Props) {
       {
         text: '삭제',
         style: 'destructive',
-        onPress: () => {
-          const idx = mockShoes.findIndex((s) => s.id === shoe.id);
-          if (idx !== -1) mockShoes.splice(idx, 1);
-          setShoes([...mockShoes]);
-          showToast('삭제됐어요.', 'error');
+        onPress: async () => {
+          try {
+            await deleteShoe(shoe.id);
+            setShoes((prev) => prev.filter((s) => s.id !== shoe.id));
+            showToast('삭제됐어요.', 'error');
+          } catch {
+            showToast('삭제에 실패했어요.', 'error');
+          }
         },
       },
     ]);
   };
+
+  if (loading) {
+    return (
+      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.card }}>
+        <ActivityIndicator size="large" color={colors.primary} />
+      </View>
+    );
+  }
 
   return (
     <>
@@ -160,9 +194,9 @@ export default function ShoesScreen({ navigation }: Props) {
               <Text style={styles.cancelBtnText}>취소</Text>
             </TouchableOpacity>
             <TouchableOpacity
-              style={[styles.confirmBtn, !canAdd && { opacity: 0.4 }]}
-              disabled={!canAdd}
-              onPress={handleAdd}
+              style={[styles.confirmBtn, (!canAdd || submitting) && { opacity: 0.4 }]}
+              disabled={!canAdd || submitting}
+              onPress={() => { void handleAdd(); }}
             >
               <Text style={styles.confirmBtnText}>추가</Text>
             </TouchableOpacity>

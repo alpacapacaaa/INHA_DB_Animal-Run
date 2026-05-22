@@ -23,6 +23,7 @@ public class RoomResponseDto {
         private Integer maxParticipants;
         private Integer currentParticipants;
         private JoinType joinType;
+        private RoomRole myRole;
     }
 
     @Getter

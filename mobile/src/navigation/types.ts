@@ -9,12 +9,12 @@ export type RootStackParamList = {
 
 export type CourseStackParamList = {
   CourseHome: undefined;
-  CourseDetail: { courseId: number };
+  CourseDetail: { courseId: number; course?: import('../types').Course };
 };
 
 export type RunStackParamList = {
-  RunTracker: { courseId?: number };
-  RunComplete: { record: RunRecord; courseId?: number };
+  RunTracker: { courseId?: number; course?: import('../types').Course };
+  RunComplete: { record: RunRecord; course?: import('../types').Course };
   CreateCourse: { record: RunRecord };
 };
 
