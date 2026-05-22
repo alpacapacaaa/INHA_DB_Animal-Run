@@ -169,13 +169,13 @@ FROM _uid u;
 INSERT INTO courses (
     user_id, record_id, name, shape, description,
     gps_data, distance, region, start_point,
-    likes, run_count, caution, is_official
+    likes, run_count, grade_by_official, grade_by_user, caution, is_official
 )
 SELECT u.user_id, r.record_id,
     '인하대 캠퍼스 둘레길', '루프',
     '인하대학교 캠퍼스와 인근 용현근린공원을 잇는 3.2km 루프 코스. 캠퍼스 내 가로수길과 공원 산책로를 함께 즐길 수 있어요. 야간 조명이 잘 되어 있어 저녁 러닝에도 좋습니다.',
     r.gps_data, r.distance, r.region, r.start_point,
-    23, 8, NULL, false
+    23, 8, 3.8, 0.0, NULL, false
 FROM records r, _uid u
 WHERE r.name = '인하대 캠퍼스 저녁 러닝' AND r.user_id = u.user_id
 LIMIT 1;
@@ -184,13 +184,13 @@ LIMIT 1;
 INSERT INTO courses (
     user_id, record_id, name, shape, description,
     gps_data, distance, region, start_point,
-    likes, run_count, caution, is_official
+    likes, run_count, grade_by_official, grade_by_user, caution, is_official
 )
 SELECT u.user_id, r.record_id,
     '송도 센트럴파크 루프', '루프',
     '인천 송도의 랜드마크 센트럴파크를 한 바퀴 도는 4.5km 루프 코스. 호수 주변 산책로가 아름답고, 이른 새벽에 달리면 고요함 속에 공원 전체를 독차지할 수 있습니다. 인천에서 가장 인기 있는 러닝 명소!',
     r.gps_data, r.distance, r.region, r.start_point,
-    87, 42, NULL, false
+    87, 42, 4.5, 0.0, NULL, false
 FROM records r, _uid u
 WHERE r.name = '송도 센트럴파크 새벽 러닝' AND r.user_id = u.user_id
 LIMIT 1;
@@ -199,13 +199,13 @@ LIMIT 1;
 INSERT INTO courses (
     user_id, record_id, name, shape, description,
     gps_data, distance, region, start_point,
-    likes, run_count, caution, is_official
+    likes, run_count, grade_by_official, grade_by_user, caution, is_official
 )
 SELECT u.user_id, r.record_id,
     '잠실 한강공원 루프', '루프',
     '잠실 한강공원을 따라 달리는 5.2km 루프 코스. 평탄한 강변 길로 서울 러너들의 성지. 일출 시간대나 저녁 야경과 함께하면 더욱 특별한 러닝을 즐길 수 있어요.',
     r.gps_data, r.distance, r.region, r.start_point,
-    156, 63, NULL, false
+    156, 63, 4.2, 0.0, NULL, false
 FROM records r, _uid u
 WHERE r.name = '잠실 한강공원 원정 러닝' AND r.user_id = u.user_id
 LIMIT 1;
@@ -214,13 +214,13 @@ LIMIT 1;
 INSERT INTO courses (
     user_id, record_id, name, shape, description,
     gps_data, distance, region, start_point,
-    likes, run_count, caution, is_official
+    likes, run_count, grade_by_official, grade_by_user, caution, is_official
 )
 SELECT u.user_id, r.record_id,
     '자유공원 & 인천항 코스', '루프',
     '인천의 역사를 품은 자유공원을 출발해 인천항 방향으로 이어지는 3.8km 코스. 오르막 구간이 있어 체력 단련에도 좋고, 정상에서 인천항 뷰가 일품입니다.',
     r.gps_data, r.distance, r.region, r.start_point,
-    45, 18, '오르막 구간 주의 (심박수 상승 가능)', false
+    45, 18, 4.0, 0.0, '오르막 구간 주의 (심박수 상승 가능)', false
 FROM records r, _uid u
 WHERE r.name = '자유공원 & 인천항 코스' AND r.user_id = u.user_id
 LIMIT 1;
