@@ -18,7 +18,9 @@ public record RecordDetailResponse(
         Integer calories,
         List<BriefGpsResponse> gpsData,
         String region,
-        String segmentPaces
+        List<Integer> segmentPaces,
+        Integer fastestPace,
+        Integer slowestPace
 ) {
 
 }

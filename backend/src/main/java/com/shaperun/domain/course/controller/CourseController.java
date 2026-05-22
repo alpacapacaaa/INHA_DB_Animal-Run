@@ -9,6 +9,8 @@ import com.shaperun.domain.course.service.CourseService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.web.PageableDefault;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -44,6 +46,16 @@ public class CourseController {
         Page<CourseFindResponse> courses = courseService.getCourses(request);
 
         return ResponseEntity.ok(courses);
+    }
+
+    @GetMapping("/my")
+    public ResponseEntity<Page<CourseFindResponse>> getMyCourses(
+        @PageableDefault(size = 10) Pageable pageable
+    ) {
+        Page<CourseFindResponse> response =
+            courseService.getMyCourses(pageable);
+
+        return ResponseEntity.ok(response);
     }
 
     // 코스 상세 조회

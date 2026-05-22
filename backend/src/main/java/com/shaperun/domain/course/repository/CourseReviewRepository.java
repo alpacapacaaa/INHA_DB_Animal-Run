@@ -1,4 +1,4 @@
-package com.shaperun.domain.course.repository;
+/*package com.shaperun.domain.course.repository;
 
 import com.shaperun.domain.course.entity.CourseReview;
 import org.springframework.data.domain.Page;
@@ -29,3 +29,4 @@ public interface CourseReviewRepository
 """)
     Double calculateAverageGrade(Long courseId);
 }
+*/

@@ -2,6 +2,8 @@ package com.shaperun.domain.record.controller;
 
 import com.shaperun.domain.record.dto.BriefRecordRequest;
 import com.shaperun.domain.record.dto.BriefRecordResponse;
+import com.shaperun.domain.record.dto.PeriodType;
+import com.shaperun.domain.record.dto.ProfileSummaryResponse;
 import com.shaperun.domain.record.dto.RecordDetailResponse;
 import com.shaperun.domain.record.dto.RecordRequest;
 import com.shaperun.domain.record.service.RecordService;
@@ -15,6 +17,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -62,5 +65,16 @@ public class RecordController {
         recordService.deleteRecord(id);
         // 성공적으로 삭제되어 돌려줄 콘텐츠가 없다는 뜻의 204 No Content를 반환합니다.
         return ResponseEntity.noContent().build();
+    }
+
+    //자신의 지금까지의 러닝 거리 및 러닝 횟수 반환
+    @GetMapping("/summary")
+    public ResponseEntity<ProfileSummaryResponse> getProfileSummary(
+        @RequestParam(defaultValue = "ALL") PeriodType period
+    ) {
+        ProfileSummaryResponse response =
+            recordService.getProfileSummary(period);
+
+        return ResponseEntity.ok(response);
     }
 }
