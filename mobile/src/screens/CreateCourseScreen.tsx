@@ -90,7 +90,7 @@ export default function CreateCourseScreen({ route, navigation }: Props) {
           </View>
           <View style={styles.summaryDivider} />
           <View style={styles.summaryStat}>
-            <Text style={styles.summaryStatValue} numberOfLines={2}>{region ?? '-'}</Text>
+            <Text style={styles.summaryStatValue} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>{region ?? '-'}</Text>
             <Text style={styles.summaryStatLabel}>출발 지역</Text>
           </View>
           <View style={styles.summaryDivider} />

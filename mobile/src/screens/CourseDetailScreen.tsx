@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Image, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Alert, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import MapView, { Polyline } from 'react-native-maps';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -123,8 +123,25 @@ export default function CourseDetailScreen({ route, navigation }: Props) {
         contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 112 }]}
       >
         <View style={styles.hero}>
-          {course.coverImageUrl ? (
-            <Image source={{ uri: course.coverImageUrl }} style={styles.heroImage} resizeMode="cover" />
+          {course.routeCoordinates.length > 1 ? (
+            <MapView
+              style={styles.heroImage}
+              region={routeRegion(course.routeCoordinates)}
+              scrollEnabled={false}
+              zoomEnabled={false}
+              pitchEnabled={false}
+              rotateEnabled={false}
+              pointerEvents="none"
+              mapType="mutedStandard"
+            >
+              <Polyline
+                coordinates={course.routeCoordinates}
+                strokeColor={course.isOfficial ? '#007AFF' : '#34D399'}
+                strokeWidth={5}
+                lineCap="round"
+                lineJoin="round"
+              />
+            </MapView>
           ) : (
             <View style={[styles.heroImage, { backgroundColor: course.coverColor }]} />
           )}

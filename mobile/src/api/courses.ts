@@ -62,7 +62,7 @@ function mapCourse(raw: CourseFindResponse): Course {
     description: '',
     gradeByOfficial: 0,
     gradeByUser: 0,
-    nearbyDistanceKm: raw.distanceFromUser ?? 0,
+    nearbyDistanceKm: (raw.distanceFromUser ?? 0) / 1000,
     minLikesForRecommend: 50,
     cautions: [],
     coverColor: '#F2F2F7',

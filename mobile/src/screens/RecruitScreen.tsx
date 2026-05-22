@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { useFocusEffect } from '@react-navigation/native';
 import {
   ActivityIndicator,
   Modal,
@@ -169,6 +170,7 @@ export default function RecruitScreen({ navigation }: Props) {
   }, [showToast]);
 
   useEffect(() => { void loadRooms(); }, [loadRooms]);
+  useFocusEffect(useCallback(() => { void loadRooms(); }, [loadRooms]));
 
   // 방 참가 모달
   const [joinModal, setJoinModal] = useState(false);

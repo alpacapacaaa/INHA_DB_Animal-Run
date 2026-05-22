@@ -73,7 +73,7 @@ export default function ShoesScreen({ navigation }: Props) {
           try {
             await deleteShoe(shoe.id);
             setShoes((prev) => prev.filter((s) => s.id !== shoe.id));
-            showToast('삭제됐어요.', 'error');
+            showToast('삭제됐어요.');
           } catch {
             showToast('삭제에 실패했어요.', 'error');
           }

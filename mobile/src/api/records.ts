@@ -22,7 +22,7 @@ interface RecordDetailResponse {
   calories: number;
   gpsData: { latitude: number; longitude: number }[] | null;
   region: string | null;
-  segmentPaces: string | null;
+  segmentPaces: number[] | string | null;
   fastestPace: number | null;
   slowestPace: number | null;
 }
@@ -59,7 +59,9 @@ function mapDetailToRecord(r: RecordDetailResponse): RunRecord {
     calories: r.calories,
     gpsData: r.gpsData ?? undefined,
     region: r.region ?? undefined,
-    segmentPaces: r.segmentPaces ? r.segmentPaces.split(/[[\]\s,]+/).filter(Boolean).map(Number) : undefined,
+    segmentPaces: Array.isArray(r.segmentPaces)
+      ? r.segmentPaces
+      : (r.segmentPaces ? r.segmentPaces.split(/[[\]\s,]+/).filter(Boolean).map(Number) : undefined),
     fastestPace: r.fastestPace ?? undefined,
     slowestPace: r.slowestPace ?? undefined,
   };
