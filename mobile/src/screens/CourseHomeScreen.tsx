@@ -1147,9 +1147,6 @@ const styles = StyleSheet.create({
     marginBottom: 14,
     backgroundColor: '#EDEFF2',
   },
-  featuredImage: {
-    borderRadius: 22,
-  },
   featuredOverlay: {
     ...StyleSheet.absoluteFillObject,
     backgroundColor: 'rgba(0,0,0,0.32)',
