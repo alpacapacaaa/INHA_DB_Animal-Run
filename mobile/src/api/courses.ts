@@ -10,6 +10,7 @@ interface CourseFindResponse {
   likes: number;
   distanceFromUser: number;
   isOfficial: boolean;
+  runCount: number;
 }
 
 interface CourseDetailResponse {
@@ -58,7 +59,7 @@ function mapCourse(raw: CourseFindResponse): Course {
     isOfficial: raw.isOfficial ?? false,
     likes: raw.likes ?? 0,
     shares: 0,
-    runCount: 0,
+    runCount: raw.runCount ?? 0,
     description: '',
     gradeByOfficial: 0,
     gradeByUser: 0,

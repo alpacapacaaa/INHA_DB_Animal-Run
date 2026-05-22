@@ -9,4 +9,5 @@ public interface CourseSearchProjection {
     Integer getLikes();
     Boolean getIsOfficial();
     Double getDistanceFromUser();
+    Integer getRunCount();
 }

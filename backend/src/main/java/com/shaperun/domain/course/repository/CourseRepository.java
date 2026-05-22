@@ -81,6 +81,7 @@ public interface CourseRepository extends JpaRepository<Course, Long> {
         distance AS distance,
         likes AS likes,
         is_official AS isOfficial,
+        run_count AS runCount,
         CASE
             WHEN :latitude IS NOT NULL AND :longitude IS NOT NULL THEN
                 ST_DistanceSphere(

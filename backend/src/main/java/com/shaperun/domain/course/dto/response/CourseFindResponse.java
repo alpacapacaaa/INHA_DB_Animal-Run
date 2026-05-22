@@ -18,6 +18,7 @@ public class CourseFindResponse {
     private final Integer likes;
     private final Double distanceFromUser;
     private final Boolean isOfficial;
+    private final Integer runCount;
 
     public CourseFindResponse(
         CourseSearchProjection projection,
@@ -31,5 +32,6 @@ public class CourseFindResponse {
         this.likes = projection.getLikes();
         this.distanceFromUser = projection.getDistanceFromUser();
         this.isOfficial = projection.getIsOfficial();
+        this.runCount = projection.getRunCount() != null ? projection.getRunCount() : 0;
     }
 }
