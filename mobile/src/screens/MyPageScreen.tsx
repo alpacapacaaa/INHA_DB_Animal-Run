@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import MapView, { Polyline } from 'react-native-maps';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import * as Location from 'expo-location';
@@ -323,6 +324,17 @@ export default function MyPageScreen({ navigation }: Props) {
 }
 
 
+function routeRegionForCard(coords: { latitude: number; longitude: number }[], pad = 0.008) {
+  const lats = coords.map((c) => c.latitude);
+  const lngs = coords.map((c) => c.longitude);
+  return {
+    latitude: (Math.min(...lats) + Math.max(...lats)) / 2,
+    longitude: (Math.min(...lngs) + Math.max(...lngs)) / 2,
+    latitudeDelta: Math.max(Math.max(...lats) - Math.min(...lats) + pad, pad),
+    longitudeDelta: Math.max(Math.max(...lngs) - Math.min(...lngs) + pad, pad),
+  };
+}
+
 function CourseArchiveModal({
   visible,
   courses,
@@ -365,23 +377,53 @@ function CourseArchiveModal({
             <Text style={styles.courseEmptySubText}>달리기 완료 후 코스를 등록해보세요</Text>
           </View>
         ) : (
-          <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.recordResults}>
+          <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.courseCardList}>
             {courses.map((course) => (
               <TouchableOpacity
                 key={course.id}
-                style={styles.courseResultRow}
-                activeOpacity={0.75}
+                style={styles.courseCard}
+                activeOpacity={0.86}
                 onPress={() => onPressCourse(course)}
               >
-                <View style={styles.courseResultIcon}>
-                  <Ionicons name="navigate-outline" size={22} color={colors.primary} />
+                <View style={styles.courseCardMap}>
+                  {course.routeCoordinates.length > 1 ? (
+                    <MapView
+                      style={StyleSheet.absoluteFill}
+                      region={routeRegionForCard(course.routeCoordinates)}
+                      scrollEnabled={false}
+                      zoomEnabled={false}
+                      pitchEnabled={false}
+                      rotateEnabled={false}
+                      pointerEvents="none"
+                      mapType="mutedStandard"
+                    >
+                      <Polyline
+                        coordinates={course.routeCoordinates}
+                        strokeColor={course.isOfficial ? '#007AFF' : colors.accent}
+                        strokeWidth={4}
+                        lineCap="round"
+                        lineJoin="round"
+                      />
+                    </MapView>
+                  ) : (
+                    <View style={[StyleSheet.absoluteFill, { backgroundColor: course.coverColor }]} />
+                  )}
                 </View>
-                <View style={styles.courseResultText}>
-                  <Text style={styles.courseResultName} numberOfLines={1}>{course.name}</Text>
-                  <Text style={styles.courseResultMeta}>
+                <View style={styles.courseCardBody}>
+                  <View style={styles.courseCardTop}>
+                    <Text style={styles.courseCardName} numberOfLines={1}>{course.name}</Text>
+                    <TouchableOpacity
+                      activeOpacity={0.7}
+                      onPress={() => confirmDelete(course)}
+                      hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                    >
+                      <Ionicons name="trash-outline" size={16} color={colors.danger} />
+                    </TouchableOpacity>
+                  </View>
+                  <Text style={styles.courseCardMeta} numberOfLines={1}>
                     {course.region || '위치 미지정'} · {formatDistance(course.distance)}km
                   </Text>
-                  <View style={styles.courseResultMetrics}>
+                  <View style={styles.courseCardMetrics}>
                     <View style={styles.recordMetricPill}>
                       <Ionicons name="people-outline" size={12} color={colors.subtext} />
                       <Text style={styles.recordMetricText}>{course.runCount}회 완주</Text>
@@ -394,14 +436,6 @@ function CourseArchiveModal({
                     )}
                   </View>
                 </View>
-                <TouchableOpacity
-                  style={styles.courseDeleteBtn}
-                  activeOpacity={0.7}
-                  onPress={() => confirmDelete(course)}
-                  hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-                >
-                  <Ionicons name="trash-outline" size={18} color={colors.danger} />
-                </TouchableOpacity>
               </TouchableOpacity>
             ))}
           </ScrollView>
@@ -456,36 +490,26 @@ const styles = StyleSheet.create({
   recordBackButton: { width: 34, height: 44, alignItems: 'flex-start', justifyContent: 'center' },
   recordModalTitle: { fontSize: 21, lineHeight: 28, fontWeight: '900', color: colors.text },
   recordModalSub: { marginTop: 2, fontSize: 12, lineHeight: 17, fontWeight: '700', color: colors.subtext },
-  recordResults: { paddingBottom: 36, gap: 12 },
   recordMetricPill: { flexDirection: 'row', alignItems: 'center', gap: 4, borderRadius: 999, backgroundColor: colors.mutedCard, paddingHorizontal: 8, paddingVertical: 5 },
   recordMetricText: { fontSize: 11, lineHeight: 15, fontWeight: '800', color: colors.subtext },
 
   courseEmptyWrap: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 10 },
   courseEmptyText: { fontSize: 16, fontWeight: '700', color: colors.subtext },
   courseEmptySubText: { fontSize: 13, color: colors.subtext },
-  courseResultRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    borderWidth: 1,
-    borderColor: colors.line,
-    borderRadius: 16,
-    padding: 14,
+  courseCardList: { paddingBottom: 36, gap: 16 },
+  courseCard: {
     backgroundColor: colors.card,
+    borderRadius: 18,
+    overflow: 'hidden',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.line,
   },
-  courseResultIcon: {
-    width: 48,
-    height: 48,
-    borderRadius: 14,
-    backgroundColor: colors.mutedCard,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  courseResultText: { flex: 1, gap: 3 },
-  courseResultName: { fontSize: 15, lineHeight: 20, fontWeight: '800', color: colors.text },
-  courseResultMeta: { fontSize: 12, lineHeight: 17, fontWeight: '500', color: colors.subtext },
-  courseResultMetrics: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 4 },
-  courseDeleteBtn: { paddingHorizontal: 4 },
+  courseCardMap: { width: '100%', height: 140, backgroundColor: colors.mutedCard },
+  courseCardBody: { padding: 14, gap: 6 },
+  courseCardTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  courseCardName: { flex: 1, fontSize: 15, fontWeight: '800', color: colors.text },
+  courseCardMeta: { fontSize: 12, color: colors.subtext },
+  courseCardMetrics: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 2 },
 
   modalBackdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.45)' },
   editSheet: {

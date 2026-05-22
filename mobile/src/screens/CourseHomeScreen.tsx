@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useFocusEffect } from '@react-navigation/native';
 import {
   ActivityIndicator,
   Alert,
@@ -254,6 +255,7 @@ export default function CourseHomeScreen({ navigation }: Props) {
   }, []);
 
   useEffect(() => { void loadCourses(); }, [loadCourses]);
+  useFocusEffect(useCallback(() => { void loadCourses(); }, [loadCourses]));
 
   const regionOptions = useMemo(
     () => uniqueValues([...REGION_OPTIONS, ...courses.map((course) => course.region)]),
