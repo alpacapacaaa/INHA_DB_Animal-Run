@@ -14,7 +14,7 @@ import {
 import * as Clipboard from 'expo-clipboard';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { getMyRooms, joinByInviteCode } from '../api/rooms';
+import { getMyRooms, getRooms, joinByInviteCode, joinRoom, requestJoin } from '../api/rooms';
 import { getStoredUserId } from '../api/auth';
 import type { Room } from '../types';
 import { colors } from '../theme';
@@ -148,19 +148,92 @@ function RoomCard({ room, onPress, myId }: { room: Room; onPress: () => void; my
   );
 }
 
+function AllRoomCard({
+  room, isMember, onEnter, onPasswordJoin, onRequestJoin,
+}: {
+  room: Room;
+  isMember: boolean;
+  onEnter: () => void;
+  onPasswordJoin: () => void;
+  onRequestJoin: () => void;
+}) {
+  return (
+    <View style={styles.card}>
+      <View style={styles.cardTop}>
+        <View style={{ flex: 1, gap: 3 }}>
+          <Text style={styles.cardTitle} numberOfLines={1}>{room.title}</Text>
+          <Text style={styles.hostName}>{room.scheduleDays}</Text>
+        </View>
+        <View style={styles.joinTypeBadge}>
+          <Ionicons
+            name={room.joinType === 'password' ? 'lock-closed' : 'people'}
+            size={13}
+            color={colors.subtext}
+          />
+          <Text style={styles.joinTypeBadgeText}>
+            {room.joinType === 'password' ? '비번' : '수락'}
+          </Text>
+        </View>
+      </View>
+
+      <View style={styles.cardMid}>
+        <View style={styles.metaItem}>
+          <Ionicons name="speedometer-outline" size={13} color={colors.subtext} />
+          <Text style={styles.metaText}>{formatPace(room.pace)}/km</Text>
+        </View>
+        {room.courseName && (
+          <View style={styles.metaItem}>
+            <Ionicons name="map-outline" size={13} color={colors.subtext} />
+            <Text style={styles.metaText}>{room.courseName}</Text>
+          </View>
+        )}
+      </View>
+
+      <View style={styles.cardBottom}>
+        <View style={styles.memberInfo}>
+          <MemberDots count={room.currentParticipants ?? room.members.length} max={room.maxParticipants} />
+          <Text style={styles.memberCount}>{room.currentParticipants ?? room.members.length}/{room.maxParticipants}명</Text>
+        </View>
+      </View>
+
+      <View style={styles.enterRow}>
+        {isMember ? (
+          <TouchableOpacity style={styles.enterBtn} onPress={onEnter}>
+            <Text style={styles.enterBtnText}>입장하기</Text>
+            <Ionicons name="chevron-forward" size={15} color="#fff" />
+          </TouchableOpacity>
+        ) : room.joinType === 'password' ? (
+          <TouchableOpacity style={styles.enterBtn} onPress={onPasswordJoin}>
+            <Ionicons name="lock-closed" size={14} color="#fff" />
+            <Text style={styles.enterBtnText}>비밀번호 입력</Text>
+          </TouchableOpacity>
+        ) : (
+          <TouchableOpacity style={[styles.enterBtn, { backgroundColor: colors.accent }]} onPress={onRequestJoin}>
+            <Text style={styles.enterBtnText}>참가 신청</Text>
+          </TouchableOpacity>
+        )}
+      </View>
+    </View>
+  );
+}
+
 export default function RecruitScreen({ navigation }: Props) {
   const insets = useSafeAreaInsets();
   const { showToast } = useToast();
 
   const [myRooms, setMyRooms] = useState<Room[]>([]);
+  const [allRooms, setAllRooms] = useState<Room[]>([]);
   const [loading, setLoading] = useState(true);
   const [myId, setMyId] = useState('');
+  const [activeTab, setActiveTab] = useState<'mine' | 'all'>('mine');
 
   const loadRooms = useCallback(async () => {
     try {
       setLoading(true);
-      const [myData, userId] = await Promise.all([getMyRooms(), getStoredUserId()]);
+      const userId = await getStoredUserId();
+      const [myData, allData] = await Promise.all([getMyRooms(), getRooms(0, userId)]);
       setMyRooms(myData);
+      setAllRooms(allData);
       setMyId(userId);
     } catch {
       showToast('방 목록을 불러오지 못했어요.', 'error');
@@ -172,9 +245,40 @@ export default function RecruitScreen({ navigation }: Props) {
   useEffect(() => { void loadRooms(); }, [loadRooms]);
   useFocusEffect(useCallback(() => { void loadRooms(); }, [loadRooms]));
 
-  // 방 참가 모달
+  // 초대 코드 모달
   const [joinModal, setJoinModal] = useState(false);
   const [joinCode, setJoinCode] = useState('');
+
+  // 비밀번호 모달
+  const [pwModal, setPwModal] = useState<{ roomId: string; title: string } | null>(null);
+  const [pwInput, setPwInput] = useState('');
+  const [pwSubmitting, setPwSubmitting] = useState(false);
+
+  function closePwModal() { setPwModal(null); setPwInput(''); }
+
+  async function handlePasswordJoin() {
+    if (!pwModal || pwSubmitting) return;
+    setPwSubmitting(true);
+    try {
+      await joinRoom(pwModal.roomId, pwInput);
+      showToast('방에 입장했어요!');
+      closePwModal();
+      void loadRooms();
+    } catch {
+      showToast('비밀번호가 틀렸거나 입장할 수 없어요.', 'error');
+    } finally {
+      setPwSubmitting(false);
+    }
+  }
+
+  async function handleRequestJoin(roomId: string) {
+    try {
+      await requestJoin(roomId);
+      showToast('참가 신청을 보냈어요.');
+    } catch {
+      showToast('이미 신청했거나 참가할 수 없어요.', 'error');
+    }
+  }
 
   function resetJoinModal() {
     setJoinModal(false);
@@ -235,29 +339,102 @@ export default function RecruitScreen({ navigation }: Props) {
           <Ionicons name="chevron-forward" size={18} color={colors.subtext} />
         </TouchableOpacity>
 
+        {/* 탭 */}
+        <View style={styles.tabRow}>
+          <TouchableOpacity
+            style={[styles.tab, activeTab === 'mine' && styles.tabActive]}
+            onPress={() => setActiveTab('mine')}
+            activeOpacity={0.8}
+          >
+            <Text style={[styles.tabText, activeTab === 'mine' && styles.tabTextActive]}>내 방</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.tab, activeTab === 'all' && styles.tabActive]}
+            onPress={() => setActiveTab('all')}
+            activeOpacity={0.8}
+          >
+            <Text style={[styles.tabText, activeTab === 'all' && styles.tabTextActive]}>전체 방</Text>
+          </TouchableOpacity>
+        </View>
+
         {/* 내 방 목록 */}
-        {myRooms.length === 0 ? (
-          <View style={styles.emptyWrap}>
-            <Ionicons name="people-outline" size={48} color="#D1D1D6" />
-            <Text style={styles.emptyTitle}>참가 중인 방이 없어요</Text>
-            <Text style={styles.emptyDesc}>방을 만들거나 초대 코드로 참가해보세요.</Text>
-          </View>
-        ) : (
-          <View style={styles.section}>
-            <Text style={styles.sectionLabel}>내 방</Text>
-            {myRooms.map((room) => (
-              <RoomCard
-                key={room.id}
-                room={room}
-                onPress={() => navigation.navigate('RoomDetail', { roomId: room.id })}
-                myId={myId}
-              />
-            ))}
-          </View>
+        {activeTab === 'mine' && (
+          myRooms.length === 0 ? (
+            <View style={styles.emptyWrap}>
+              <Ionicons name="people-outline" size={48} color="#D1D1D6" />
+              <Text style={styles.emptyTitle}>참가 중인 방이 없어요</Text>
+              <Text style={styles.emptyDesc}>방을 만들거나 초대 코드로 참가해보세요.</Text>
+            </View>
+          ) : (
+            <View style={styles.section}>
+              {myRooms.map((room) => (
+                <RoomCard
+                  key={room.id}
+                  room={room}
+                  onPress={() => navigation.navigate('RoomDetail', { roomId: room.id })}
+                  myId={myId}
+                />
+              ))}
+            </View>
+          )
+        )}
+
+        {/* 전체 방 목록 */}
+        {activeTab === 'all' && (
+          allRooms.length === 0 ? (
+            <View style={styles.emptyWrap}>
+              <Ionicons name="people-outline" size={48} color="#D1D1D6" />
+              <Text style={styles.emptyTitle}>모집 중인 방이 없어요</Text>
+              <Text style={styles.emptyDesc}>방을 직접 만들어보세요.</Text>
+            </View>
+          ) : (
+            <View style={styles.section}>
+              {allRooms.map((room) => {
+                const isMember = room.members.length > 0;
+                return (
+                  <AllRoomCard
+                    key={room.id}
+                    room={room}
+                    isMember={isMember}
+                    onEnter={() => navigation.navigate('RoomDetail', { roomId: room.id })}
+                    onPasswordJoin={() => { setPwModal({ roomId: room.id, title: room.title }); setPwInput(''); }}
+                    onRequestJoin={() => { void handleRequestJoin(room.id); }}
+                  />
+                );
+              })}
+            </View>
+          )
         )}
 
         <View style={{ height: 40 }} />
       </ScrollView>
+
+      {/* 비밀번호 입력 모달 */}
+      <Modal visible={!!pwModal} transparent animationType="slide" onRequestClose={closePwModal}>
+        <Pressable style={styles.backdrop} onPress={closePwModal} />
+        <View style={[styles.sheet, { paddingBottom: insets.bottom + 32 }]}>
+          <View style={styles.sheetHandle} />
+          <Text style={styles.sheetTitle}>비밀번호 입력</Text>
+          <Text style={styles.sheetDesc}>"{pwModal?.title}" 방의 비밀번호를 입력하세요.</Text>
+          <TextInput
+            style={styles.sheetInput}
+            placeholder="비밀번호"
+            placeholderTextColor="#C7C7CC"
+            value={pwInput}
+            onChangeText={setPwInput}
+            secureTextEntry
+            returnKeyType="done"
+            onSubmitEditing={() => { void handlePasswordJoin(); }}
+          />
+          <TouchableOpacity
+            style={[styles.sheetPrimaryBtn, pwSubmitting && { opacity: 0.5 }]}
+            onPress={() => { void handlePasswordJoin(); }}
+            disabled={pwSubmitting}
+          >
+            <Text style={styles.sheetPrimaryBtnText}>입장하기</Text>
+          </TouchableOpacity>
+        </View>
+      </Modal>
 
       {/* 방 참가 모달 */}
       <Modal visible={joinModal} transparent animationType="slide" onRequestClose={resetJoinModal}>
@@ -312,8 +489,13 @@ const styles = StyleSheet.create({
   joinCTATitle: { fontSize: 15, fontWeight: '700', color: colors.text },
   joinCTADesc: { fontSize: 12, color: colors.subtext, marginTop: 2 },
 
+  tabRow: { flexDirection: 'row', gap: 8 },
+  tab: { paddingHorizontal: 16, paddingVertical: 8, borderRadius: 20, backgroundColor: '#F2F2F7' },
+  tabActive: { backgroundColor: colors.text },
+  tabText: { fontSize: 14, fontWeight: '700', color: colors.subtext },
+  tabTextActive: { color: '#fff' },
+
   section: { gap: 14 },
-  sectionLabel: { fontSize: 13, fontWeight: '700', color: colors.subtext, letterSpacing: 0.3 },
 
   // 방 카드
   card: {
