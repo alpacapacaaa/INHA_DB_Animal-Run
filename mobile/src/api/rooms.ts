@@ -163,11 +163,11 @@ export async function getMyRooms(): Promise<Room[]> {
   }
 }
 
-export async function getRooms(page = 0): Promise<Room[]> {
+export async function getRooms(page = 0, myId = ''): Promise<Room[]> {
   const { data } = await client.get<ApiResponse<RoomListResponse>>('/api/rooms', {
     params: { page, size: 20 },
   });
-  return (data.data.content ?? []).map((item) => mapListItemToRoom(item));
+  return (data.data.content ?? []).map((item) => mapListItemToRoom(item, myId));
 }
 
 export async function getRoomById(id: string): Promise<Room | undefined> {
