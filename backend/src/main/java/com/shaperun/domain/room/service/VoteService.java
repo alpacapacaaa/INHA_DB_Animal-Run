@@ -94,6 +94,7 @@ public class VoteService {
                 .ifPresentOrElse(
                         existing -> {
                             voteResultRepository.delete(existing);
+                            voteResultRepository.flush();
                             voteResultRepository.save(VoteResult.builder()
                                     .voteId(voteId)
                                     .optionId(req.getOptionId())
