@@ -196,7 +196,7 @@ export async function createRoom(payload: CreateRoomPayload): Promise<{ roomId: 
     pace: payload.pace,
     scheduleDays: payload.scheduleDays,
     maxParticipants: payload.maxParticipants,
-    joinType: payload.joinType.toUpperCase(),
+    joinType: payload.joinType,
     password: payload.password ?? null,
   });
   return { roomId: String(data.data.roomId), inviteCode: data.data.inviteCode };
