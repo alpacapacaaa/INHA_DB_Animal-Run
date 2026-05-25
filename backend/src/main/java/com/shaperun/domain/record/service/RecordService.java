@@ -207,6 +207,18 @@ public class RecordService {
             }
         }
 
+        if (paces.size() == 3) {
+            LocalDateTime start = gpsData.get(segmentStartIndex).timestamp();
+            LocalDateTime end = gpsData.get(gpsData.size() - 1).timestamp();
+            long seconds = Duration.between(start, end).toSeconds();
+            if (seconds <= 0) {
+                paces.add(0);
+            } else {
+                double pace = seconds / (quarterDistance / 1000.0);
+                paces.add((int) Math.round(pace));
+            }
+        }
+
         while (paces.size() < 4) {
             paces.add(0);
         }
