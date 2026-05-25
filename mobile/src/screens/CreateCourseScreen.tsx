@@ -44,6 +44,7 @@ export default function CreateCourseScreen({ route, navigation }: Props) {
         caution: caution.trim() || undefined,
       });
       showToast('코스가 등록됐어요!');
+      navigation.popToTop();
       navigation.getParent()?.navigate('Course' as never);
     } catch {
       showToast('코스 등록에 실패했어요.', 'error');
@@ -63,7 +64,7 @@ export default function CreateCourseScreen({ route, navigation }: Props) {
     >
       {/* 헤더 */}
       <View style={styles.topRow}>
-        <TouchableOpacity style={styles.topBtn} onPress={() => navigation.goBack()}>
+        <TouchableOpacity style={styles.topBtn} onPress={() => navigation.popToTop()}>
           <Ionicons name="close" size={22} color={colors.text} />
         </TouchableOpacity>
         <Text style={styles.topTitle}>코스 등록하기</Text>
